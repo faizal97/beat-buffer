@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { ScoreManager } from '../ScoreManager';
-import type { Grade } from '../../types/beatmap';
 
 describe('ScoreManager', () => {
   let score: ScoreManager;

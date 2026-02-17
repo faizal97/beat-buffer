@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { InputManager } from '../InputManager';
-import type { Direction } from '../../types/beatmap';
 
 describe('InputManager', () => {
   let input: InputManager;

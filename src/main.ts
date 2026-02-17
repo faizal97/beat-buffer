@@ -21,8 +21,25 @@ let prevLevel = 0;
 async function startGame(): Promise<void> {
   await audio.resume();
   await audio.loadAllSfx();
-  engine = new GameEngine(TEST_BEATMAP);
+
+  // Load music if beatmap specifies an audio source
+  const beatmap = TEST_BEATMAP;
+  if (beatmap.audioSrc) {
+    try {
+      await audio.loadMusic(beatmap.audioSrc);
+    } catch (err) {
+      console.warn('Music load failed, continuing without music:', err);
+    }
+  }
+
+  engine = new GameEngine(beatmap);
   engine.start(audio.currentTimeMs);
+
+  // Start music playback synced to AudioContext.currentTime
+  if (audio.isMusicLoaded) {
+    audio.playMusic();
+  }
+
   started = true;
   prevCombo = 0;
   prevPhase = 'countdown';
@@ -105,6 +122,7 @@ function gameLoop(timestamp: number): void {
     }
     if (snap.phase === 'game_over' && prevPhase !== 'game_over') {
       audio.playGameOver();
+      audio.stopMusic();
     }
     if (snap.level > prevLevel && prevLevel > 0) {
       audio.playLevelUp();

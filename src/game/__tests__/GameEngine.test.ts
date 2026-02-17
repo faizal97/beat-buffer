@@ -19,10 +19,11 @@ function makeBeatmap(): Beatmap {
 
 // At 120 BPM: beat = 500ms
 // Countdown = 3 beats = 1500ms
-// Playing starts at 1500ms (showing_pattern + judgment are instant)
+// Playing starts at 1500ms (SHOWING_BEATS = 0)
 // Bar duration = beatsToInput * 500ms = 4 * 500 = 2000ms
 // Perfect zone at 85%: 1500 + 1700 = 3200ms
 // Bar end: 1500 + 2000 = 3500ms
+// Judgment lasts 1 beat = 500ms
 
 describe('GameEngine', () => {
   let engine: GameEngine;
@@ -38,14 +39,12 @@ describe('GameEngine', () => {
 
   it('transitions from countdown directly to playing', () => {
     engine.start(0);
-    // countdown = 3 beats = 1500ms, showing + judgment = 0 beats
     const snap = engine.getSnapshot(1500);
     expect(snap.phase).toBe('playing');
   });
 
   it('has timing bar moving during playing phase', () => {
     engine.start(0);
-    // playing starts at 1500ms, bar duration = 2000ms
     // At 2000ms (500ms into playing), progress = 500/2000 = 0.25
     const snap = engine.getSnapshot(2000);
     expect(snap.phase).toBe('playing');
@@ -54,14 +53,14 @@ describe('GameEngine', () => {
 
   it('accepts arrow input during playing phase', () => {
     engine.start(0);
-    engine.getSnapshot(1500); // enter playing
+    engine.getSnapshot(1500);
     const arrows = engine.getSnapshot(1500).activeRound!.event.arrows;
     engine.onKeyDown(arrows[0], 1600);
     const snap = engine.getSnapshot(1600);
     expect(snap.arrowStates[0].state).toBe('correct');
   });
 
-  it('accepts spacebar during playing phase for judgment', () => {
+  it('enters judgment phase on spacebar with correct grade', () => {
     engine.start(0);
     engine.getSnapshot(1500);
     const arrows = engine.getSnapshot(1500).activeRound!.event.arrows;
@@ -69,6 +68,7 @@ describe('GameEngine', () => {
     // spacebar at perfect zone: 1500 + 1700 = 3200ms
     engine.onSpacebar(3200);
     const snap = engine.getSnapshot(3200);
+    expect(snap.phase).toBe('judgment');
     expect(snap.judgment!.grade).toBe('perfect');
   });
 
@@ -85,20 +85,20 @@ describe('GameEngine', () => {
 
   it('auto-misses when ball reaches end of bar without spacebar', () => {
     engine.start(0);
-    engine.getSnapshot(1500); // enter playing
-    // bar ends at 1500 + 2000 = 3500ms
+    engine.getSnapshot(1500);
     const snap = engine.getSnapshot(3500);
+    expect(snap.phase).toBe('judgment');
     expect(snap.judgment!.grade).toBe('miss');
   });
 
-  it('advances to next round immediately after judgment', () => {
+  it('advances to next round after 1-beat judgment', () => {
     engine.start(0);
     engine.getSnapshot(1500);
     const arrows = engine.getSnapshot(1500).activeRound!.event.arrows;
     arrows.forEach((a, i) => engine.onKeyDown(a, 1600 + i * 50));
     engine.onSpacebar(3200);
-    const snap = engine.getSnapshot(3200);
-    // Already advanced to round 2
+    // Judgment at beat 6.4, lasts 1 beat → next round at beat 7.4 = 3700ms
+    const snap = engine.getSnapshot(3700);
     expect(snap.phase).toBe('playing');
     expect(snap.level).toBe(2);
   });
@@ -109,22 +109,20 @@ describe('GameEngine', () => {
     const arrows = engine.getSnapshot(1500).activeRound!.event.arrows;
     arrows.forEach((a, i) => engine.onKeyDown(a, 1600 + i * 50));
     engine.onSpacebar(3200);
-    const snap = engine.getSnapshot(3300); // 100ms after judgment
+    const snap = engine.getSnapshot(3300);
     expect(snap.judgment!.grade).toBe('perfect');
     expect(snap.judgmentAgeMs).toBe(100);
   });
 
   it('increments judgmentId on each judgment', () => {
     engine.start(0);
-    const snap0 = engine.getSnapshot(0);
-    expect(snap0.judgmentId).toBe(0);
+    expect(engine.getSnapshot(0).judgmentId).toBe(0);
 
     engine.getSnapshot(1500);
     const arrows = engine.getSnapshot(1500).activeRound!.event.arrows;
     arrows.forEach((a, i) => engine.onKeyDown(a, 1600 + i * 50));
     engine.onSpacebar(3200);
-    const snap1 = engine.getSnapshot(3200);
-    expect(snap1.judgmentId).toBe(1);
+    expect(engine.getSnapshot(3200).judgmentId).toBe(1);
   });
 
   it('reports isComplete false initially', () => {

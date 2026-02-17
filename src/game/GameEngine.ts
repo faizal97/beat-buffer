@@ -9,7 +9,7 @@ import { BeatmapRunner } from './BeatmapRunner';
 
 const COUNTDOWN_BEATS = 3;
 const SHOWING_BEATS = 0;
-const JUDGMENT_BEATS = 0;
+const JUDGMENT_BEATS = 1;
 
 export class GameEngine {
   private _timing: TimingEngine;

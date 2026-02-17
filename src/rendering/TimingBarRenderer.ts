@@ -1,9 +1,7 @@
 import { PERFECT_ZONE_POSITION } from '../game/TimingBar';
+import { BAR, FONTS } from './theme';
 
 export class TimingBarRenderer {
-  private readonly barWidth = 600;
-  private readonly barHeight = 20;
-
   draw(
     ctx: CanvasRenderingContext2D,
     progress: number,
@@ -12,82 +10,129 @@ export class TimingBarRenderer {
     isActive: boolean,
     perfectZonePosition: number = PERFECT_ZONE_POSITION,
   ): void {
-    const barX = x - this.barWidth / 2;
-    const perfectCenter = barX + this.barWidth * perfectZonePosition;
+    const { width, height, borderRadius } = BAR;
+    const barX = x - width / 2;
+    const perfectCenter = barX + width * perfectZonePosition;
 
-    // Proximity glow intensity: 1.0 at perfect center, fading to 0 at ±20% distance
+    // Proximity glow: 1.0 at perfect center, fading to 0 at ±20% distance
     const distance = Math.abs(progress - perfectZonePosition);
     const glowRange = 0.20;
     const glowIntensity = isActive ? Math.max(0, 1 - distance / glowRange) : 0;
 
-    // Bar background
-    ctx.fillStyle = '#1a1a1a';
+    // Bar track background
+    ctx.fillStyle = '#0e0e22';
     ctx.beginPath();
-    ctx.roundRect(barX, y, this.barWidth, this.barHeight, 10);
+    ctx.roundRect(barX, y, width, height, borderRadius);
     ctx.fill();
 
-    // Perfect zone glow — static base + dynamic proximity boost
-    const perfectWidth = 60;
-    const baseAlpha = 0.15;
-    const dynamicAlpha = baseAlpha + glowIntensity * 0.5;
-    const gradient = ctx.createRadialGradient(
-      perfectCenter, y + this.barHeight / 2, 0,
-      perfectCenter, y + this.barHeight / 2, perfectWidth + glowIntensity * 30,
-    );
-    gradient.addColorStop(0, `rgba(100, 220, 255, ${dynamicAlpha})`);
-    gradient.addColorStop(0.5, `rgba(100, 200, 255, ${dynamicAlpha * 0.4})`);
-    gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = gradient;
-    const glowSpread = perfectWidth + glowIntensity * 30;
-    ctx.fillRect(perfectCenter - glowSpread, y - 10 - glowIntensity * 8, glowSpread * 2, this.barHeight + 20 + glowIntensity * 16);
+    // Subtle progress fill
+    if (isActive && progress > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(barX, y, width, height, borderRadius);
+      ctx.clip();
 
-    // Zone marker line — brightens with proximity
-    const lineAlpha = 0.2 + glowIntensity * 0.6;
-    ctx.strokeStyle = `rgba(255, 255, 255, ${lineAlpha})`;
-    ctx.lineWidth = 1 + glowIntensity * 2;
+      const fillWidth = progress * width;
+      const fillGrad = ctx.createLinearGradient(barX, 0, barX + fillWidth, 0);
+      fillGrad.addColorStop(0, 'rgba(0, 229, 255, 0.04)');
+      fillGrad.addColorStop(0.8, 'rgba(0, 229, 255, 0.1)');
+      fillGrad.addColorStop(1, 'rgba(0, 229, 255, 0.06)');
+      ctx.fillStyle = fillGrad;
+      ctx.fillRect(barX, y, fillWidth, height);
+      ctx.restore();
+    }
+
+    // Perfect zone radial glow
+    const baseAlpha = 0.12;
+    const dynamicAlpha = baseAlpha + glowIntensity * 0.6;
+    const glowSpread = 50 + glowIntensity * 35;
+
+    const glow = ctx.createRadialGradient(
+      perfectCenter, y + height / 2, 0,
+      perfectCenter, y + height / 2, glowSpread,
+    );
+    glow.addColorStop(0, `rgba(0, 229, 255, ${dynamicAlpha})`);
+    glow.addColorStop(0.4, `rgba(0, 229, 255, ${dynamicAlpha * 0.4})`);
+    glow.addColorStop(1, 'rgba(0, 229, 255, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(
+      perfectCenter - glowSpread, y - 12 - glowIntensity * 10,
+      glowSpread * 2, height + 24 + glowIntensity * 20,
+    );
+
+    // Perfect zone marker line
+    const lineAlpha = 0.15 + glowIntensity * 0.7;
+    ctx.strokeStyle = `rgba(0, 229, 255, ${lineAlpha})`;
+    ctx.lineWidth = 1 + glowIntensity * 1.5;
     ctx.beginPath();
-    ctx.moveTo(perfectCenter, y);
-    ctx.lineTo(perfectCenter, y + this.barHeight);
+    ctx.moveTo(perfectCenter, y + 2);
+    ctx.lineTo(perfectCenter, y + height - 2);
     ctx.stroke();
 
-    // Ball
+    // "PERFECT" label (visible when bar is inactive or marker is far)
+    if (!isActive || glowIntensity < 0.3) {
+      ctx.font = `400 9px ${FONTS.ui}`;
+      ctx.fillStyle = 'rgba(0, 229, 255, 0.3)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('PERFECT', perfectCenter, y - 3);
+    }
+
+    // Bar border
+    ctx.strokeStyle = isActive
+      ? `rgba(0, 229, 255, ${0.2 + glowIntensity * 0.4})`
+      : 'rgba(30, 30, 60, 0.6)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(barX, y, width, height, borderRadius);
+    ctx.stroke();
+
+    // Diamond marker
     if (isActive) {
-      const ballX = barX + progress * this.barWidth;
-      const ballY = y + this.barHeight / 2;
-      const ballRadius = 10;
+      const markerX = barX + progress * width;
+      const markerY = y + height / 2;
+      const ms = BAR.markerSize;
 
       ctx.save();
-      // Ball glow scales with proximity to perfect center
-      const ballGlow = 15 + glowIntensity * 25;
-      const r = Math.round(70 + glowIntensity * 185);
-      const g = Math.round(170 + glowIntensity * 85);
-      const b2 = 255;
-      ctx.shadowColor = `rgb(${r}, ${g}, ${b2})`;
-      ctx.shadowBlur = ballGlow;
+
+      // Glow color shifts toward white near perfect zone
+      const r = Math.round(60 + glowIntensity * 195);
+      const g = Math.round(160 + glowIntensity * 95);
+      const b = 255;
+      ctx.shadowColor = `rgb(${r}, ${g}, ${b})`;
+      ctx.shadowBlur = 12 + glowIntensity * 28;
+
+      // Diamond shape
       ctx.beginPath();
-      ctx.arc(ballX, ballY, ballRadius, 0, Math.PI * 2);
-      ctx.fillStyle = '#fff';
+      ctx.moveTo(markerX, markerY - ms);
+      ctx.lineTo(markerX + ms * 0.7, markerY);
+      ctx.lineTo(markerX, markerY + ms);
+      ctx.lineTo(markerX - ms * 0.7, markerY);
+      ctx.closePath();
+
+      // Gradient fill
+      const markerGrad = ctx.createLinearGradient(markerX, markerY - ms, markerX, markerY + ms);
+      markerGrad.addColorStop(0, '#ffffff');
+      markerGrad.addColorStop(0.5, `rgb(${r}, ${g}, ${b})`);
+      markerGrad.addColorStop(1, '#ffffff');
+      ctx.fillStyle = markerGrad;
       ctx.fill();
 
       // Extra bloom ring at high intensity
       if (glowIntensity > 0.5) {
-        const ringAlpha = (glowIntensity - 0.5) * 2; // 0→1 as intensity goes 0.5→1.0
+        const ringAlpha = (glowIntensity - 0.5) * 2;
         ctx.beginPath();
-        ctx.arc(ballX, ballY, ballRadius + 6, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(${r}, ${g}, ${b2}, ${ringAlpha * 0.4})`;
+        ctx.moveTo(markerX, markerY - ms * 1.4);
+        ctx.lineTo(markerX + ms, markerY);
+        ctx.lineTo(markerX, markerY + ms * 1.4);
+        ctx.lineTo(markerX - ms, markerY);
+        ctx.closePath();
+        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${ringAlpha * 0.5})`;
         ctx.lineWidth = 2;
         ctx.stroke();
       }
+
       ctx.restore();
     }
-
-    // Bar border — pulses with proximity
-    const borderR = Math.round(70 + glowIntensity * 185);
-    const borderG = Math.round(170 + glowIntensity * 85);
-    ctx.strokeStyle = isActive ? `rgb(${borderR}, ${borderG}, 255)` : '#333';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(barX, y, this.barWidth, this.barHeight, 10);
-    ctx.stroke();
   }
 }

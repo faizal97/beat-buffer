@@ -224,4 +224,10 @@ export class AudioManager {
     this._musicStartTimeSec = null;
     this._musicStartOffsetSec = 0;
   }
+
+  /** Stop playback and clear the currently loaded music buffer. */
+  unloadMusic(): void {
+    this.stopMusic();
+    this._musicBuffer = null;
+  }
 }

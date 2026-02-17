@@ -2,3 +2,7 @@ node_modules
 dist
 target
 *.log
+
+# Local beatmap/audio authoring assets
+public/music/
+src/data/testBeatmap.ts

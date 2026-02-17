@@ -18,6 +18,9 @@ export class GameEngine {
   private _runner: BeatmapRunner;
   private _lockToEventBeats: boolean;
   private _usePreBeatAnchor: boolean;
+  private _timelineMarkers: Array<{ beat: number; label: string }>;
+  private _timelineMarkerIndex: number = 0;
+  private _activeTimelineMarker: string | null = null;
   private _timelineBeatOffset: number | null = null;
 
   private _phase: GamePhase = 'countdown';
@@ -40,6 +43,10 @@ export class GameEngine {
     this._runner = new BeatmapRunner(beatmap);
     this._lockToEventBeats = beatmap.lockToEventBeats ?? false;
     this._usePreBeatAnchor = beatmap.usePreBeatAnchor ?? true;
+    this._timelineMarkers = beatmap.timeline
+      .filter((event): event is Extract<typeof event, { type: 'marker' }> => event.type === 'marker')
+      .map((event) => ({ beat: event.beat, label: event.label }))
+      .sort((a, b) => a.beat - b.beat);
     this._warnPotentialOverdueRounds(beatmap);
   }
 
@@ -47,6 +54,8 @@ export class GameEngine {
     this._timing.start(currentTimeMs);
     this._phase = 'countdown';
     this._phaseStartBeat = 0;
+    this._timelineMarkerIndex = 0;
+    this._activeTimelineMarker = null;
     this._timelineBeatOffset = null;
     this._transitionTargetBeat = null;
     this._started = true;
@@ -81,7 +90,7 @@ export class GameEngine {
       combo: this._score.combo,
       maxCombo: this._score.maxCombo,
       level: this._activeRound?.event.level ?? 0,
-      marker: this._runner.lastMarker,
+      marker: this._activeTimelineMarker ?? this._runner.lastMarker,
       countdownValue: this._countdownValue,
       arrowStates: this._input.getArrowStates(),
       timingBarProgress: this._getTimingBarProgress(currentTimeMs),
@@ -91,6 +100,7 @@ export class GameEngine {
 
   private _update(currentTimeMs: number): void {
     const beat = this._timing.getCurrentBeat(currentTimeMs);
+    this._updateTimelineMarker(beat);
 
     let transitioned = true;
     let maxIterations = 20;
@@ -260,6 +270,16 @@ export class GameEngine {
       if (targetBeat >= currentBeat) return;
       const skipped = this._runner.nextRound();
       if (!skipped) return;
+    }
+  }
+
+  private _updateTimelineMarker(currentBeat: number): void {
+    while (
+      this._timelineMarkerIndex < this._timelineMarkers.length
+      && currentBeat >= this._timelineMarkers[this._timelineMarkerIndex].beat
+    ) {
+      this._activeTimelineMarker = this._timelineMarkers[this._timelineMarkerIndex].label;
+      this._timelineMarkerIndex++;
     }
   }
 

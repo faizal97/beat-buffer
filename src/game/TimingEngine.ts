@@ -18,7 +18,11 @@ export class TimingEngine {
   get beatDurationSec(): number { return 60 / this._bpm; }
   get isRunning(): boolean { return this._running; }
 
-  setBpm(bpm: number): void {
+  setBpm(bpm: number, currentTimeMs?: number): void {
+    if (currentTimeMs !== undefined && this._running) {
+      const currentBeat = this.getCurrentBeat(currentTimeMs);
+      this._startTimeMs = currentTimeMs - (currentBeat * (60000 / bpm));
+    }
     this._bpm = bpm;
   }
 

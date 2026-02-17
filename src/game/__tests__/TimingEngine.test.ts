@@ -51,6 +51,17 @@ describe('TimingEngine', () => {
     expect(engine.getCurrentBeat(10700)).toBeCloseTo(1);
   });
 
+  it('rebases elapsed time on mid-song BPM change', () => {
+    engine.start(0);
+    // At 2500ms we're at beat 5 (120 BPM, 500ms/beat)
+    expect(engine.getCurrentBeat(2500)).toBe(5);
+    // Change to 60 BPM at 2500ms — beat should still be 5
+    engine.setBpm(60, 2500);
+    expect(engine.getCurrentBeat(2500)).toBeCloseTo(5);
+    // At new BPM (1000ms/beat), 1 second later = beat 6
+    expect(engine.getCurrentBeat(3500)).toBeCloseTo(6);
+  });
+
   it('reports whether started', () => {
     expect(engine.isRunning).toBe(false);
     engine.start(0);

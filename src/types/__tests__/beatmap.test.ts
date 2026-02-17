@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Beatmap, GameConfig, RoundEvent, ConfigChangeEvent, RestEvent, MarkerEvent, Direction } from '../beatmap';
+import type { RoundEvent } from '../beatmap';
 import { DEFAULT_CONFIG, createRoundEvent, getEffectiveConfig } from '../beatmap';
 
 describe('Beatmap types', () => {

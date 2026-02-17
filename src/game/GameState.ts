@@ -28,6 +28,8 @@ export interface GameSnapshot {
   currentBeat: number;
   activeRound: ActiveRound | null;
   judgment: JudgmentResult | null;
+  judgmentAgeMs: number;
+  judgmentId: number;
   score: number;
   combo: number;
   maxCombo: number;

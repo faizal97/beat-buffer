@@ -8,8 +8,8 @@ import { InputManager } from './InputManager';
 import { BeatmapRunner } from './BeatmapRunner';
 
 const COUNTDOWN_BEATS = 3;
-const SHOWING_BEATS = 1;
-const JUDGMENT_BEATS = 1;
+const SHOWING_BEATS = 0;
+const JUDGMENT_BEATS = 0;
 
 export class GameEngine {
   private _timing: TimingEngine;
@@ -20,7 +20,9 @@ export class GameEngine {
   private _phase: GamePhase = 'countdown';
   private _phaseStartBeat: number = 0;
   private _activeRound: ActiveRound | null = null;
-  private _judgment: JudgmentResult | null = null;
+  private _lastJudgment: JudgmentResult | null = null;
+  private _lastJudgmentTimeMs: number = 0;
+  private _judgmentId: number = 0;
   private _countdownValue: number = 3;
   private _playingStartMs: number = 0;
   private _started: boolean = false;
@@ -60,7 +62,9 @@ export class GameEngine {
       phase: this._phase,
       currentBeat,
       activeRound: this._activeRound,
-      judgment: this._judgment,
+      judgment: this._lastJudgment,
+      judgmentAgeMs: this._lastJudgment ? Math.max(0, currentTimeMs - this._lastJudgmentTimeMs) : 0,
+      judgmentId: this._judgmentId,
       score: this._score.totalScore,
       combo: this._score.combo,
       maxCombo: this._score.maxCombo,
@@ -153,7 +157,6 @@ export class GameEngine {
 
     this._activeRound = { event: round, config, startBeat: beat };
     this._input.setPattern(round.arrows);
-    this._judgment = null;
 
     this._phase = 'showing_pattern';
     this._phaseStartBeat = beat;
@@ -181,13 +184,15 @@ export class GameEngine {
 
     const points = this._score.scoreRound(grade, level, correctArrows, totalArrows, scoreMultiplier);
 
-    this._judgment = {
+    this._lastJudgment = {
       grade,
       offsetMs,
       correctArrows,
       totalArrows,
       pointsEarned: points,
     };
+    this._lastJudgmentTimeMs = timeMs;
+    this._judgmentId++;
 
     this._phase = 'judgment';
     this._phaseStartBeat = this._timing.getCurrentBeat(timeMs);

@@ -13,12 +13,15 @@ const GRADE_PARTICLE_COLORS: Record<Grade, string> = {
   miss: '#ff0000',
 };
 
+/** How long the grade overlay displays during playing (ms). */
+const JUDGMENT_OVERLAY_MS = 800;
+
 export class Renderer {
   private arrows = new ArrowRenderer();
   private timingBar = new TimingBarRenderer();
   private scoreUI = new ScoreRenderer();
   private effects = new EffectsRenderer();
-  private lastPhase: string = '';
+  private lastJudgmentId: number = 0;
 
   draw(ctx: CanvasRenderingContext2D, snap: GameSnapshot, dt: number): void {
     const w = ctx.canvas.width;
@@ -57,13 +60,11 @@ export class Renderer {
         ctx.fillStyle = '#666';
         ctx.textAlign = 'center';
         ctx.fillText('Enter arrows + press SPACE on the beat!', w / 2, h / 2 + 100);
-        break;
-
-      case 'judgment':
-        this.scoreUI.drawLevel(ctx, snap.level, 20, 20);
-        this.scoreUI.drawScore(ctx, snap.score, w - 20, 20);
-        this.scoreUI.drawCombo(ctx, snap.combo, w / 2, 80);
-        if (snap.judgment) {
+        // Grade overlay (fades out over JUDGMENT_OVERLAY_MS)
+        if (snap.judgment && snap.judgmentAgeMs < JUDGMENT_OVERLAY_MS) {
+          const alpha = 1 - snap.judgmentAgeMs / JUDGMENT_OVERLAY_MS;
+          ctx.save();
+          ctx.globalAlpha = alpha;
           this.scoreUI.drawGrade(ctx, snap.judgment.grade, w / 2, h / 2 - 20);
           if (snap.judgment.pointsEarned > 0) {
             ctx.font = '20px monospace';
@@ -71,12 +72,17 @@ export class Renderer {
             ctx.textAlign = 'center';
             ctx.fillText(`+${snap.judgment.pointsEarned}`, w / 2, h / 2 + 40);
           }
-          if (this.lastPhase !== 'judgment') {
-            this.effects.spawnGradeParticles(
-              w / 2, h / 2,
-              GRADE_PARTICLE_COLORS[snap.judgment.grade],
-            );
-          }
+          ctx.restore();
+        }
+        break;
+
+      case 'judgment':
+        // Instant phase (0 beats) — rarely rendered, but handle for safety
+        this.scoreUI.drawLevel(ctx, snap.level, 20, 20);
+        this.scoreUI.drawScore(ctx, snap.score, w - 20, 20);
+        this.scoreUI.drawCombo(ctx, snap.combo, w / 2, 80);
+        if (snap.judgment) {
+          this.scoreUI.drawGrade(ctx, snap.judgment.grade, w / 2, h / 2 - 20);
         }
         break;
 
@@ -89,7 +95,6 @@ export class Renderer {
         break;
 
       case 'next_round':
-        // Instant phase — resolved before rendering
         break;
 
       case 'game_over':
@@ -97,9 +102,16 @@ export class Renderer {
         break;
     }
 
+    // Spawn particles on new judgment
+    if (snap.judgment && snap.judgmentId !== this.lastJudgmentId) {
+      this.effects.spawnGradeParticles(
+        w / 2, h / 2,
+        GRADE_PARTICLE_COLORS[snap.judgment.grade],
+      );
+      this.lastJudgmentId = snap.judgmentId;
+    }
+
     // Draw particles on top
     this.effects.draw(ctx);
-
-    this.lastPhase = snap.phase;
   }
 }

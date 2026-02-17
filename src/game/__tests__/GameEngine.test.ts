@@ -17,6 +17,13 @@ function makeBeatmap(): Beatmap {
   };
 }
 
+// At 120 BPM: beat = 500ms
+// Countdown = 3 beats = 1500ms
+// Playing starts at 1500ms (showing_pattern + judgment are instant)
+// Bar duration = beatsToInput * 500ms = 4 * 500 = 2000ms
+// Perfect zone at 85%: 1500 + 1700 = 3200ms
+// Bar end: 1500 + 2000 = 3500ms
+
 describe('GameEngine', () => {
   let engine: GameEngine;
 
@@ -29,87 +36,95 @@ describe('GameEngine', () => {
     expect(engine.getSnapshot(0).phase).toBe('countdown');
   });
 
-  it('transitions from countdown to showing_pattern after 3 beats', () => {
+  it('transitions from countdown directly to playing', () => {
     engine.start(0);
+    // countdown = 3 beats = 1500ms, showing + judgment = 0 beats
     const snap = engine.getSnapshot(1500);
-    expect(snap.phase).toBe('showing_pattern');
-  });
-
-  it('transitions from showing_pattern to playing after 1 beat', () => {
-    engine.start(0);
-    // countdown(3) + showing(1) = 4 beats = 2000ms
-    const snap = engine.getSnapshot(2000);
     expect(snap.phase).toBe('playing');
   });
 
   it('has timing bar moving during playing phase', () => {
     engine.start(0);
-    engine.getSnapshot(2000); // enter playing
-    // beatsToInput=4 -> bar duration = 4 beats = 2000ms
-    // At 2500ms (500ms into playing), progress = 500/2000 = 0.25
-    const snap = engine.getSnapshot(2500);
+    // playing starts at 1500ms, bar duration = 2000ms
+    // At 2000ms (500ms into playing), progress = 500/2000 = 0.25
+    const snap = engine.getSnapshot(2000);
     expect(snap.phase).toBe('playing');
     expect(snap.timingBarProgress).toBeCloseTo(0.25, 1);
   });
 
   it('accepts arrow input during playing phase', () => {
     engine.start(0);
-    engine.getSnapshot(2000); // enter playing
-    const arrows = engine.getSnapshot(2000).activeRound!.event.arrows;
-    engine.onKeyDown(arrows[0], 2100);
-    const snap = engine.getSnapshot(2100);
+    engine.getSnapshot(1500); // enter playing
+    const arrows = engine.getSnapshot(1500).activeRound!.event.arrows;
+    engine.onKeyDown(arrows[0], 1600);
+    const snap = engine.getSnapshot(1600);
     expect(snap.arrowStates[0].state).toBe('correct');
   });
 
   it('accepts spacebar during playing phase for judgment', () => {
     engine.start(0);
-    engine.getSnapshot(2000);
-    const arrows = engine.getSnapshot(2000).activeRound!.event.arrows;
-    // Input all arrows
-    arrows.forEach((a, i) => engine.onKeyDown(a, 2100 + i * 50));
-    // Press spacebar near the perfect zone
-    // beatsToInput=4 -> 2000ms bar, perfect at 85% = 1700ms into bar
-    // bar started at 2000ms, so spacebar at 2000 + 1700 = 3700ms
-    engine.onSpacebar(3700);
-    const snap = engine.getSnapshot(3700);
-    expect(snap.phase).toBe('judgment');
-    expect(snap.judgment).not.toBeNull();
+    engine.getSnapshot(1500);
+    const arrows = engine.getSnapshot(1500).activeRound!.event.arrows;
+    arrows.forEach((a, i) => engine.onKeyDown(a, 1600 + i * 50));
+    // spacebar at perfect zone: 1500 + 1700 = 3200ms
+    engine.onSpacebar(3200);
+    const snap = engine.getSnapshot(3200);
     expect(snap.judgment!.grade).toBe('perfect');
   });
 
   it('allows spacebar even before all arrows are entered', () => {
     engine.start(0);
-    engine.getSnapshot(2000);
-    // Only enter 1 of 2 arrows, then press spacebar
-    const arrows = engine.getSnapshot(2000).activeRound!.event.arrows;
-    engine.onKeyDown(arrows[0], 2100);
-    // Spacebar near perfect zone
-    engine.onSpacebar(3700);
-    const snap = engine.getSnapshot(3700);
-    expect(snap.phase).toBe('judgment');
+    engine.getSnapshot(1500);
+    const arrows = engine.getSnapshot(1500).activeRound!.event.arrows;
+    engine.onKeyDown(arrows[0], 1600);
+    engine.onSpacebar(3200);
+    const snap = engine.getSnapshot(3200);
     expect(snap.judgment!.correctArrows).toBe(1);
     expect(snap.judgment!.totalArrows).toBe(2);
   });
 
   it('auto-misses when ball reaches end of bar without spacebar', () => {
     engine.start(0);
-    engine.getSnapshot(2000); // enter playing
-    // beatsToInput=4 -> 2000ms bar, starts at 2000ms, ends at 4000ms
-    const snap = engine.getSnapshot(4000);
-    expect(snap.phase).toBe('judgment');
+    engine.getSnapshot(1500); // enter playing
+    // bar ends at 1500 + 2000 = 3500ms
+    const snap = engine.getSnapshot(3500);
     expect(snap.judgment!.grade).toBe('miss');
   });
 
-  it('advances to next round after judgment', () => {
+  it('advances to next round immediately after judgment', () => {
     engine.start(0);
-    engine.getSnapshot(2000);
-    const arrows = engine.getSnapshot(2000).activeRound!.event.arrows;
-    arrows.forEach((a, i) => engine.onKeyDown(a, 2100 + i * 50));
-    engine.onSpacebar(3700);
-    engine.getSnapshot(3700); // judgment
-    // Judgment lasts 1 beat = 500ms
-    const snap = engine.getSnapshot(4200);
-    expect(snap.phase).toBe('showing_pattern');
+    engine.getSnapshot(1500);
+    const arrows = engine.getSnapshot(1500).activeRound!.event.arrows;
+    arrows.forEach((a, i) => engine.onKeyDown(a, 1600 + i * 50));
+    engine.onSpacebar(3200);
+    const snap = engine.getSnapshot(3200);
+    // Already advanced to round 2
+    expect(snap.phase).toBe('playing');
+    expect(snap.level).toBe(2);
+  });
+
+  it('provides judgmentAgeMs for overlay fade-out', () => {
+    engine.start(0);
+    engine.getSnapshot(1500);
+    const arrows = engine.getSnapshot(1500).activeRound!.event.arrows;
+    arrows.forEach((a, i) => engine.onKeyDown(a, 1600 + i * 50));
+    engine.onSpacebar(3200);
+    const snap = engine.getSnapshot(3300); // 100ms after judgment
+    expect(snap.judgment!.grade).toBe('perfect');
+    expect(snap.judgmentAgeMs).toBe(100);
+  });
+
+  it('increments judgmentId on each judgment', () => {
+    engine.start(0);
+    const snap0 = engine.getSnapshot(0);
+    expect(snap0.judgmentId).toBe(0);
+
+    engine.getSnapshot(1500);
+    const arrows = engine.getSnapshot(1500).activeRound!.event.arrows;
+    arrows.forEach((a, i) => engine.onKeyDown(a, 1600 + i * 50));
+    engine.onSpacebar(3200);
+    const snap1 = engine.getSnapshot(3200);
+    expect(snap1.judgmentId).toBe(1);
   });
 
   it('reports isComplete false initially', () => {

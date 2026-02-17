@@ -17,6 +17,7 @@ let lastTimestamp = 0;
 
 async function startGame(): Promise<void> {
   await audio.resume();
+  await audio.loadAllSfx();
   engine = new GameEngine(TEST_BEATMAP);
   engine.start(audio.currentTimeMs);
   started = true;

@@ -77,7 +77,7 @@ export class Renderer {
           const alpha = 1 - snap.judgmentAgeMs / JUDGMENT_OVERLAY_MS;
           ctx.save();
           ctx.globalAlpha = alpha;
-          this.scoreUI.drawGrade(ctx, snap.judgment.grade, w / 2, arrowY);
+          this.scoreUI.drawGrade(ctx, snap.judgment.grade, w / 2, arrowY, snap.judgment.perfectCombo);
           if (snap.judgment.pointsEarned > 0) {
             ctx.font = `600 22px ${FONTS.ui}`;
             ctx.fillStyle = '#fff';
@@ -94,7 +94,7 @@ export class Renderer {
         this.arrows.draw(ctx, snap.arrowStates, w / 2, arrowY);
         this.timingBar.draw(ctx, snap.timingBarProgress, w / 2, barY, true, perfectZonePosition);
         if (snap.judgment) {
-          this.scoreUI.drawGrade(ctx, snap.judgment.grade, w / 2, arrowY);
+          this.scoreUI.drawGrade(ctx, snap.judgment.grade, w / 2, arrowY, snap.judgment.perfectCombo);
           if (snap.judgment.pointsEarned > 0) {
             ctx.font = `600 22px ${FONTS.ui}`;
             ctx.fillStyle = '#fff';
@@ -112,7 +112,7 @@ export class Renderer {
           const alpha = 1 - snap.judgmentAgeMs / JUDGMENT_OVERLAY_MS;
           ctx.save();
           ctx.globalAlpha = alpha;
-          this.scoreUI.drawGrade(ctx, snap.judgment.grade, w / 2, arrowY);
+          this.scoreUI.drawGrade(ctx, snap.judgment.grade, w / 2, arrowY, snap.judgment.perfectCombo);
           ctx.restore();
         }
         break;
@@ -144,9 +144,17 @@ export class Renderer {
     // Spawn particles + screen flash on new judgment
     if (snap.judgment && snap.judgmentId !== this.lastJudgmentId) {
       const color = GRADE_COLORS[snap.judgment.grade];
-      this.effects.spawnGradeParticles(w / 2, arrowY, color);
+      const streak = snap.judgment.perfectCombo;
+      const particleCount = snap.judgment.grade === 'perfect'
+        ? (streak >= 5 ? 64 : 22 + Math.max(0, Math.min(3, streak - 1)) * 4)
+        : 18;
+      this.effects.spawnGradeParticles(w / 2, arrowY, color, particleCount);
       if (snap.judgment.grade === 'perfect') {
-        this.effects.triggerScreenFlash(color, 0.1);
+        const flashColor = streak >= 5 ? '#ffffff' : color;
+        const flashIntensity = streak >= 5
+          ? Math.min(0.28 + (streak - 5) * 0.02, 0.4)
+          : 0.1 + Math.max(0, Math.min(3, streak - 1)) * 0.02;
+        this.effects.triggerScreenFlash(flashColor, flashIntensity);
       }
       this.lastJudgmentId = snap.judgmentId;
     }

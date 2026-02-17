@@ -1157,7 +1157,7 @@ document.addEventListener('keydown', (e) => {
       engine.onSpacebar(timeMs);
       const postSnap = engine.getSnapshot(timeMs);
       if (postSnap.judgment) {
-        audio.playGradeSound(postSnap.judgment.grade);
+        audio.playGradeSound(postSnap.judgment.grade, postSnap.judgment.perfectCombo);
       }
     }
   }

@@ -118,4 +118,19 @@ describe('BeatmapRunner', () => {
     runner.nextRound();
     expect(runner.lastMarker).toBe('Chorus');
   });
+
+  it('reports nextRoundBeat and respects skipNext', () => {
+    const beatmap = makeBeatmap([
+      createRoundEvent(0, { arrowCount: 2, level: 1 }),
+      createRoundEvent(8, { arrowCount: 3, level: 2 }),
+      createRoundEvent(16, { arrowCount: 4, level: 3 }),
+    ]);
+    const runner = new BeatmapRunner(beatmap);
+
+    expect(runner.nextRoundBeat).toBe(0);
+    runner.nextRound();
+    expect(runner.nextRoundBeat).toBe(8);
+    runner.skipNext();
+    expect(runner.nextRoundBeat).toBe(16);
+  });
 });

@@ -18,13 +18,33 @@ export class TimingBar {
   }
 
   /** Get the ms timestamp within the bar where the perfect center is. */
-  static getPerfectCenterMs(barDurationMs: number): number {
-    return barDurationMs * PERFECT_ZONE_POSITION;
+  static getPerfectCenterMs(
+    barDurationMs: number,
+    perfectCenterOffsetMs: number = 0,
+    perfectZonePosition: number = PERFECT_ZONE_POSITION,
+  ): number {
+    const center = barDurationMs * perfectZonePosition + perfectCenterOffsetMs;
+    return Math.max(0, Math.min(barDurationMs, center));
   }
 
   /** Get the offset in ms from the perfect center. Negative = early, positive = late. */
-  static getOffsetFromPerfect(elapsedMs: number, barDurationMs: number): number {
-    return elapsedMs - TimingBar.getPerfectCenterMs(barDurationMs);
+  static getOffsetFromPerfect(
+    elapsedMs: number,
+    barDurationMs: number,
+    perfectCenterOffsetMs: number = 0,
+    perfectZonePosition: number = PERFECT_ZONE_POSITION,
+  ): number {
+    return elapsedMs - TimingBar.getPerfectCenterMs(barDurationMs, perfectCenterOffsetMs, perfectZonePosition);
+  }
+
+  /** Get perfect center as normalized position [0..1] on the bar. */
+  static getPerfectPosition(
+    barDurationMs: number,
+    perfectCenterOffsetMs: number = 0,
+    perfectZonePosition: number = PERFECT_ZONE_POSITION,
+  ): number {
+    if (barDurationMs <= 0) return PERFECT_ZONE_POSITION;
+    return TimingBar.getPerfectCenterMs(barDurationMs, perfectCenterOffsetMs, perfectZonePosition) / barDurationMs;
   }
 
   /** Ball position as 0-1, clamped. */

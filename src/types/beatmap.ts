@@ -8,6 +8,10 @@ export interface GameConfig {
   greatWindowMs: number;
   coolWindowMs: number;
   badWindowMs: number;
+  /** Normalized target position on timing bar: 0=start, 1=end. */
+  perfectZonePosition: number;
+  /** Shift perfect center timing inside the bar. Negative = earlier, positive = later. */
+  perfectCenterOffsetMs: number;
   timingBarSpeed: number;
   beatsToInput: number;
   directions: Direction[];
@@ -20,6 +24,8 @@ export const DEFAULT_CONFIG: GameConfig = {
   greatWindowMs: 50,
   coolWindowMs: 100,
   badWindowMs: 150,
+  perfectZonePosition: 0.85,
+  perfectCenterOffsetMs: 0,
   timingBarSpeed: 1.0,
   beatsToInput: 4,
   directions: ['up', 'down', 'left', 'right'],
@@ -34,6 +40,8 @@ export interface RoundEvent {
   allowedDirections?: Direction[];
   beatsToInput?: number;
   perfectWindowMs?: number;
+  perfectZonePosition?: number;
+  perfectCenterOffsetMs?: number;
   timingBarSpeed?: number;
   chanceIndices?: number[];
   level?: number;
@@ -74,6 +82,13 @@ export interface Beatmap {
   title: string;
   audioSrc: string;
   startOffset: number;
+  /** If true, rounds are scheduled against their absolute event beats (prevents drift). */
+  lockToEventBeats?: boolean;
+  /**
+   * If true, use hidden pre-beat before playing so playable bar keeps original length.
+   * If false, no pre-beat; bar is extended so perfect zone remains on-beat.
+   */
+  usePreBeatAnchor?: boolean;
   defaultConfig: GameConfig;
   timeline: BeatmapEvent[];
 }
@@ -87,6 +102,8 @@ export function getEffectiveConfig(base: GameConfig, round: RoundEvent): GameCon
   return {
     ...base,
     ...(round.perfectWindowMs !== undefined && { perfectWindowMs: round.perfectWindowMs }),
+    ...(round.perfectZonePosition !== undefined && { perfectZonePosition: round.perfectZonePosition }),
+    ...(round.perfectCenterOffsetMs !== undefined && { perfectCenterOffsetMs: round.perfectCenterOffsetMs }),
     ...(round.timingBarSpeed !== undefined && { timingBarSpeed: round.timingBarSpeed }),
     ...(round.beatsToInput !== undefined && { beatsToInput: round.beatsToInput }),
   };

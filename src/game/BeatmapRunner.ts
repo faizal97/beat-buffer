@@ -6,15 +6,34 @@ export class BeatmapRunner {
   private _eventIndex: number = 0;
   private _skipNext: boolean = false;
   private _lastMarker: string | null = null;
+  private _endBeat: number;
 
   constructor(beatmap: Beatmap) {
     this._beatmap = beatmap;
     this._config = { ...beatmap.defaultConfig };
+    this._endBeat = this._computeEndBeat();
   }
 
   get currentConfig(): GameConfig { return { ...this._config }; }
   get isComplete(): boolean { return this._eventIndex >= this._beatmap.timeline.length; }
   get lastMarker(): string | null { return this._lastMarker; }
+  /** Beat of the next playable round (respects skipNext), or null if none. */
+  get nextRoundBeat(): number | null {
+    let skipNext = this._skipNext;
+    for (let i = this._eventIndex; i < this._beatmap.timeline.length; i++) {
+      const event = this._beatmap.timeline[i];
+      if (event.type !== 'round') continue;
+      if (skipNext) {
+        skipNext = false;
+        continue;
+      }
+      return event.beat;
+    }
+    return null;
+  }
+
+  /** The beat at which the entire timeline ends (including trailing rests). */
+  get endBeat(): number { return this._endBeat; }
 
   /** Advance to the next playable round. Processes config/marker/rest events along the way. */
   nextRound(): (RoundEvent & { arrows: Direction[] }) | null {
@@ -64,5 +83,17 @@ export class BeatmapRunner {
       arrows.push(pool[Math.floor(Math.random() * pool.length)]);
     }
     return arrows;
+  }
+
+  private _computeEndBeat(): number {
+    let maxBeat = 0;
+    for (const event of this._beatmap.timeline) {
+      if (event.type === 'rest') {
+        maxBeat = Math.max(maxBeat, event.beat + event.beats);
+      } else {
+        maxBeat = Math.max(maxBeat, event.beat);
+      }
+    }
+    return maxBeat;
   }
 }

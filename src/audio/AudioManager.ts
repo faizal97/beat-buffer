@@ -4,6 +4,8 @@ import { SFX_FILES, type SfxName } from './sfx';
 export class AudioManager {
   private _ctx: AudioContext | null = null;
   private _sfxBuffers: Map<SfxName, AudioBuffer> = new Map();
+  private _musicStartTimeSec: number | null = null;
+  private _musicStartOffsetSec: number = 0;
 
   get context(): AudioContext {
     if (!this._ctx) {
@@ -166,6 +168,21 @@ export class AudioManager {
     return this._musicBuffer !== null;
   }
 
+  /** Current playback position in the loaded music track (seconds). Null if not currently playing. */
+  get currentMusicTimeSec(): number | null {
+    if (!this._musicSource || this._musicStartTimeSec === null) return null;
+    const elapsed = this.context.currentTime - this._musicStartTimeSec;
+    const position = this._musicStartOffsetSec + elapsed;
+    if (!this._musicBuffer) return Math.max(0, position);
+    return Math.max(0, Math.min(position, this._musicBuffer.duration));
+  }
+
+  /** Current playback position in milliseconds. Null if not currently playing. */
+  get currentMusicTimeMs(): number | null {
+    const sec = this.currentMusicTimeSec;
+    return sec === null ? null : sec * 1000;
+  }
+
   /** Load a music track from a URL/path. Stops any currently playing music first. */
   async loadMusic(url: string): Promise<void> {
     this.stopMusic();
@@ -187,8 +204,14 @@ export class AudioManager {
     const source = this.context.createBufferSource();
     source.buffer = this._musicBuffer;
     source.connect(this.context.destination);
-    source.onended = () => { this._musicSource = null; };
+    source.onended = () => {
+      this._musicSource = null;
+      this._musicStartTimeSec = null;
+      this._musicStartOffsetSec = 0;
+    };
     source.start(this.context.currentTime, offsetSec);
+    this._musicStartTimeSec = this.context.currentTime;
+    this._musicStartOffsetSec = offsetSec;
     this._musicSource = source;
   }
 
@@ -198,5 +221,7 @@ export class AudioManager {
       try { this._musicSource.stop(); } catch { /* already stopped */ }
       this._musicSource = null;
     }
+    this._musicStartTimeSec = null;
+    this._musicStartOffsetSec = 0;
   }
 }

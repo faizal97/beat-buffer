@@ -1,4 +1,4 @@
-import type { Beatmap, Direction, Grade } from '../types/beatmap';
+import type { Beatmap, Direction, Grade, GameConfig, RoundEvent } from '../types/beatmap';
 import type { GamePhase, ActiveRound, JudgmentResult, GameSnapshot } from './GameState';
 import { getEffectiveConfig } from '../types/beatmap';
 import { TimingEngine } from './TimingEngine';
@@ -8,7 +8,7 @@ import { InputManager } from './InputManager';
 import { BeatmapRunner } from './BeatmapRunner';
 
 const COUNTDOWN_BEATS = 3;
-const SHOWING_BEATS = 0;
+const SHOWING_BEATS = 1;
 const JUDGMENT_BEATS = 1;
 
 export class GameEngine {
@@ -16,6 +16,9 @@ export class GameEngine {
   private _score: ScoreManager;
   private _input: InputManager;
   private _runner: BeatmapRunner;
+  private _lockToEventBeats: boolean;
+  private _usePreBeatAnchor: boolean;
+  private _timelineBeatOffset: number | null = null;
 
   private _phase: GamePhase = 'countdown';
   private _phaseStartBeat: number = 0;
@@ -27,6 +30,7 @@ export class GameEngine {
   private _playingStartMs: number = 0;
   private _transitionPassesRemaining: number = 0;
   private _transitionStartMs: number = 0;
+  private _transitionTargetBeat: number | null = null;
   private _started: boolean = false;
 
   constructor(beatmap: Beatmap) {
@@ -34,17 +38,22 @@ export class GameEngine {
     this._score = new ScoreManager();
     this._input = new InputManager();
     this._runner = new BeatmapRunner(beatmap);
+    this._lockToEventBeats = beatmap.lockToEventBeats ?? false;
+    this._usePreBeatAnchor = beatmap.usePreBeatAnchor ?? true;
+    this._warnPotentialOverdueRounds(beatmap);
   }
 
   start(currentTimeMs: number): void {
     this._timing.start(currentTimeMs);
     this._phase = 'countdown';
     this._phaseStartBeat = 0;
+    this._timelineBeatOffset = null;
+    this._transitionTargetBeat = null;
     this._started = true;
   }
 
   onKeyDown(direction: Direction, _timeMs: number): void {
-    if (this._phase !== 'playing') return;
+    if (this._phase !== 'playing' && this._phase !== 'showing_pattern') return;
     this._input.processArrow(direction);
   }
 
@@ -63,6 +72,7 @@ export class GameEngine {
     return {
       phase: this._phase,
       currentBeat,
+      perfectCenterBeat: this._getPerfectCenterBeat(),
       activeRound: this._activeRound,
       judgment: this._lastJudgment,
       judgmentAgeMs: this._lastJudgment ? Math.max(0, currentTimeMs - this._lastJudgmentTimeMs) : 0,
@@ -98,10 +108,10 @@ export class GameEngine {
           break;
 
         case 'showing_pattern':
-          if (elapsed >= SHOWING_BEATS) {
+          if (elapsed >= this._getShowingBeats()) {
             this._phase = 'playing';
-            this._phaseStartBeat = this._phaseStartBeat + SHOWING_BEATS;
-            this._playingStartMs = currentTimeMs - (elapsed - SHOWING_BEATS) * this._timing.beatDurationMs;
+            this._phaseStartBeat = this._phaseStartBeat + this._getShowingBeats();
+            this._playingStartMs = currentTimeMs - (elapsed - this._getShowingBeats()) * this._timing.beatDurationMs;
             transitioned = true;
           }
           break;
@@ -109,8 +119,16 @@ export class GameEngine {
         case 'playing': {
           const barDurationMs = this._getBarDurationMs();
           const barElapsed = currentTimeMs - this._playingStartMs;
-          if (barElapsed >= barDurationMs) {
-            const offsetMs = TimingBar.getOffsetFromPerfect(barDurationMs, barDurationMs);
+          const autoMissElapsedMs = this._getAutoMissElapsedMs(barDurationMs);
+          if (barElapsed >= autoMissElapsedMs) {
+            const perfectCenterOffsetMs = this._activeRound?.config.perfectCenterOffsetMs ?? 0;
+            const perfectZonePosition = this._activeRound?.config.perfectZonePosition;
+            const offsetMs = TimingBar.getOffsetFromPerfect(
+              autoMissElapsedMs,
+              barDurationMs,
+              perfectCenterOffsetMs,
+              perfectZonePosition,
+            );
             this._resolveAsGrade('miss', offsetMs, currentTimeMs);
             transitioned = true;
           }
@@ -125,6 +143,16 @@ export class GameEngine {
           break;
 
         case 'transition': {
+          if (this._transitionTargetBeat !== null) {
+            if (beat >= this._transitionTargetBeat) {
+              const targetBeat = this._transitionTargetBeat;
+              this._transitionTargetBeat = null;
+              this._loadNextRound(targetBeat, currentTimeMs);
+              transitioned = true;
+            }
+            break;
+          }
+
           const barDurationMs = this._getBarDurationMs();
           const barElapsed = currentTimeMs - this._transitionStartMs;
           if (barElapsed >= barDurationMs) {
@@ -162,8 +190,41 @@ export class GameEngine {
   }
 
   private _loadNextRound(beat: number, currentTimeMs: number): void {
+    if (this._lockToEventBeats && this._timelineBeatOffset !== null) {
+      // Keep timeline sync strict: discard overdue rounds rather than rebasing.
+      this._skipOverdueLockedRounds(beat);
+
+      const nextBeat = this._runner.nextRoundBeat;
+      if (nextBeat !== null) {
+        const targetBeat = nextBeat + this._timelineBeatOffset;
+        if (beat < targetBeat) {
+          this._enterBeatLockedWait(beat, targetBeat, currentTimeMs);
+          return;
+        }
+      }
+    }
+
     const round = this._runner.nextRound();
     if (!round) {
+      // Wait for the song to finish (outro) before ending the game
+      const endBeat = this._lockToEventBeats && this._timelineBeatOffset !== null
+        ? this._runner.endBeat + this._timelineBeatOffset
+        : this._runner.endBeat;
+      const beatsRemaining = endBeat - beat;
+      if (beatsRemaining > 0) {
+        if (this._lockToEventBeats) {
+          this._enterBeatLockedWait(beat, endBeat, currentTimeMs);
+        } else {
+          const beatsPerPass = this._activeRound?.config.beatsToInput ?? 4;
+          this._phase = 'transition';
+          this._phaseStartBeat = beat;
+          this._transitionPassesRemaining = Math.ceil(beatsRemaining / beatsPerPass);
+          this._transitionStartMs = currentTimeMs
+            - (this._timing.getCurrentBeat(currentTimeMs) - beat) * this._timing.beatDurationMs;
+        }
+        return;
+      }
+      this._transitionTargetBeat = null;
       this._phase = 'game_over';
       return;
     }
@@ -175,11 +236,97 @@ export class GameEngine {
       this._timing.setBpm(runnerConfig.bpm, currentTimeMs);
     }
 
-    this._activeRound = { event: round, config, startBeat: beat };
+    if (this._lockToEventBeats && this._timelineBeatOffset === null) {
+      this._timelineBeatOffset = beat - round.beat;
+    }
+    const startBeat = this._lockToEventBeats && this._timelineBeatOffset !== null
+      ? round.beat + this._timelineBeatOffset
+      : beat;
+
+    this._activeRound = { event: round, config, startBeat };
     this._input.setPattern(round.arrows);
 
+    this._transitionTargetBeat = null;
     this._phase = 'showing_pattern';
-    this._phaseStartBeat = beat;
+    this._phaseStartBeat = startBeat;
+  }
+
+  private _skipOverdueLockedRounds(currentBeat: number): void {
+    if (!this._lockToEventBeats || this._timelineBeatOffset === null) return;
+    while (true) {
+      const nextRoundBeat = this._runner.nextRoundBeat;
+      if (nextRoundBeat === null) return;
+      const targetBeat = nextRoundBeat + this._timelineBeatOffset;
+      if (targetBeat >= currentBeat) return;
+      const skipped = this._runner.nextRound();
+      if (!skipped) return;
+    }
+  }
+
+  private _warnPotentialOverdueRounds(beatmap: Beatmap): void {
+    if (!beatmap.lockToEventBeats) return;
+    let currentConfig: GameConfig = { ...beatmap.defaultConfig };
+    let prev: { round: RoundEvent; config: GameConfig } | null = null;
+    const issues: Array<{
+      fromBeat: number;
+      toBeat: number;
+      gap: number;
+      required: number;
+      deficit: number;
+      level: number;
+    }> = [];
+
+    for (const event of beatmap.timeline) {
+      if (event.type === 'config') {
+        currentConfig = { ...currentConfig, ...event.changes };
+        continue;
+      }
+      if (event.type !== 'round') continue;
+
+      const roundConfig = getEffectiveConfig(currentConfig, event);
+      if (prev) {
+        const gap = event.beat - prev.round.beat;
+        const required = this._estimateRoundRequiredBeats(prev.round, prev.config);
+        if (gap + 1e-6 < required) {
+          issues.push({
+            fromBeat: Number(prev.round.beat.toFixed(3)),
+            toBeat: Number(event.beat.toFixed(3)),
+            gap: Number(gap.toFixed(3)),
+            required: Number(required.toFixed(3)),
+            deficit: Number((required - gap).toFixed(3)),
+            level: prev.round.level ?? 0,
+          });
+        }
+      }
+
+      prev = { round: event, config: roundConfig };
+      currentConfig = roundConfig;
+    }
+
+    if (issues.length > 0) {
+      console.warn(`[beat-lock] overdue risk detected: ${issues.length} dense gaps`, issues.slice(0, 12));
+    }
+  }
+
+  private _estimateRoundRequiredBeats(round: RoundEvent, config: GameConfig): number {
+    const beatsToInput = config.beatsToInput ?? 4;
+    const perfectZonePosition = this._getSafePerfectZonePosition(config.perfectZonePosition);
+    const barBeats = this._usePreBeatAnchor
+      ? beatsToInput
+      : beatsToInput / perfectZonePosition;
+    const beatDurationMs = 60000 / config.bpm;
+    const barDurationMs = barBeats * beatDurationMs;
+    const perfectCenterOffsetMs = config.perfectCenterOffsetMs ?? 0;
+    const perfectCenterBeats = TimingBar.getPerfectCenterMs(
+      barDurationMs,
+      perfectCenterOffsetMs,
+      perfectZonePosition,
+    ) / beatDurationMs;
+    const prePlayableBeats = this._usePreBeatAnchor ? beatsToInput * (1 - perfectZonePosition) : 0;
+    const showingBeats = SHOWING_BEATS + prePlayableBeats;
+    const recoveryPasses = round.recoveryPasses ?? ((round.level ?? 1) >= 6 ? 1 : 0);
+    const transitionPassBeats = barBeats;
+    return showingBeats + perfectCenterBeats + JUDGMENT_BEATS + recoveryPasses * transitionPassBeats;
   }
 
   /** After judgment, enter transition passes or go directly to next round. */
@@ -196,6 +343,7 @@ export class GameEngine {
     if (totalPasses > 0) {
       this._phase = 'transition';
       this._phaseStartBeat = beat;
+      this._transitionTargetBeat = null;
       this._transitionPassesRemaining = totalPasses;
       this._transitionStartMs = currentTimeMs - (this._timing.getCurrentBeat(currentTimeMs) - beat) * this._timing.beatDurationMs;
     } else {
@@ -203,10 +351,25 @@ export class GameEngine {
     }
   }
 
+  private _enterBeatLockedWait(beat: number, targetBeat: number, currentTimeMs: number): void {
+    this._phase = 'transition';
+    this._phaseStartBeat = beat;
+    this._transitionTargetBeat = targetBeat;
+    this._transitionPassesRemaining = 0;
+    this._transitionStartMs = currentTimeMs - (this._timing.getCurrentBeat(currentTimeMs) - beat) * this._timing.beatDurationMs;
+  }
+
   private _resolveSpacebar(timeMs: number): void {
     const barDurationMs = this._getBarDurationMs();
     const barElapsed = timeMs - this._playingStartMs;
-    const offsetMs = TimingBar.getOffsetFromPerfect(barElapsed, barDurationMs);
+    const perfectCenterOffsetMs = this._activeRound?.config.perfectCenterOffsetMs ?? 0;
+    const perfectZonePosition = this._activeRound?.config.perfectZonePosition;
+    const offsetMs = TimingBar.getOffsetFromPerfect(
+      barElapsed,
+      barDurationMs,
+      perfectCenterOffsetMs,
+      perfectZonePosition,
+    );
 
     const config = this._activeRound?.config ?? this._runner.currentConfig;
     const grade = TimingBar.calculateGrade(offsetMs, config);
@@ -243,8 +406,13 @@ export class GameEngine {
   }
 
   private _getBarDurationMs(): number {
-    const beatsToInput = this._activeRound?.config.beatsToInput ?? 4;
-    return beatsToInput * this._timing.beatDurationMs;
+    const config = this._activeRound?.config ?? this._runner.currentConfig;
+    const beatsToInput = config.beatsToInput ?? 4;
+    if (this._usePreBeatAnchor) {
+      return beatsToInput * this._timing.beatDurationMs;
+    }
+    const perfectZonePosition = this._getSafePerfectZonePosition(config.perfectZonePosition);
+    return (beatsToInput / perfectZonePosition) * this._timing.beatDurationMs;
   }
 
   private _getTimingBarProgress(currentTimeMs: number): number {
@@ -260,6 +428,12 @@ export class GameEngine {
       return Math.max(0, (currentTimeMs - this._playingStartMs) / barDurationMs);
     }
     if (this._phase === 'transition') {
+      if (this._transitionTargetBeat !== null) {
+        const currentBeat = this._timing.getCurrentBeat(currentTimeMs);
+        const total = this._transitionTargetBeat - this._phaseStartBeat;
+        if (total <= 0) return 1;
+        return Math.max(0, Math.min(1, (currentBeat - this._phaseStartBeat) / total));
+      }
       // Ball sweeps 0→1 for each transition pass
       const barDurationMs = this._getBarDurationMs();
       if (barDurationMs <= 0) return 1;
@@ -268,4 +442,61 @@ export class GameEngine {
     }
     return 0;
   }
+
+  private _getPerfectCenterBeat(): number | null {
+    const round = this._activeRound;
+    if (!round) return null;
+    const beatsToInput = round.config.beatsToInput ?? 4;
+    const beatDurationMs = 60000 / round.config.bpm;
+    const perfectZonePosition = this._getSafePerfectZonePosition(round.config.perfectZonePosition);
+    const barDurationMs = beatsToInput * beatDurationMs;
+    const perfectCenterOffsetMs = round.config.perfectCenterOffsetMs ?? 0;
+    const perfectMsIntoPlaying = TimingBar.getPerfectCenterMs(
+      barDurationMs,
+      perfectCenterOffsetMs,
+      perfectZonePosition,
+    );
+    const perfectBeatsIntoPlaying = perfectMsIntoPlaying / beatDurationMs;
+    return round.startBeat + this._getShowingBeats(round.config) + perfectBeatsIntoPlaying;
+  }
+
+  /**
+   * Non-playable pre-beat segment before the playable bar starts.
+   * Keeps 85% as "on beat" while preserving a 4-beat playable bar.
+   */
+  private _getPrePlayableBeats(config?: { beatsToInput?: number; perfectZonePosition?: number }): number {
+    if (!this._usePreBeatAnchor) return 0;
+    const source = config ?? this._activeRound?.config ?? this._runner.currentConfig;
+    const beatsToInput = source.beatsToInput ?? 4;
+    const perfectZonePosition = this._getSafePerfectZonePosition(source.perfectZonePosition);
+    return beatsToInput * (1 - perfectZonePosition);
+  }
+
+  private _getShowingBeats(config?: { beatsToInput?: number; perfectZonePosition?: number }): number {
+    return SHOWING_BEATS + this._getPrePlayableBeats(config);
+  }
+
+  /**
+   * Auto-miss as soon as input is no longer possible (past late BAD window),
+   * instead of waiting for the ball to reach the bar end.
+   */
+  private _getAutoMissElapsedMs(barDurationMs: number): number {
+    const config = this._activeRound?.config ?? this._runner.currentConfig;
+    const perfectZonePosition = this._getSafePerfectZonePosition(config.perfectZonePosition);
+    const perfectCenterOffsetMs = config.perfectCenterOffsetMs ?? 0;
+    const perfectCenterMs = TimingBar.getPerfectCenterMs(
+      barDurationMs,
+      perfectCenterOffsetMs,
+      perfectZonePosition,
+    );
+    const badWindowMs = config.badWindowMs ?? 150;
+    return Math.min(barDurationMs, perfectCenterMs + badWindowMs);
+  }
+
+  private _getSafePerfectZonePosition(perfectZonePosition: number | undefined): number {
+    const zone = perfectZonePosition ?? 0.85;
+    if (!Number.isFinite(zone)) return 0.85;
+    return Math.max(0.01, Math.min(1, zone));
+  }
+
 }

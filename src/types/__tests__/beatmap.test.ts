@@ -9,6 +9,7 @@ describe('Beatmap types', () => {
     expect(DEFAULT_CONFIG.greatWindowMs).toBe(50);
     expect(DEFAULT_CONFIG.coolWindowMs).toBe(100);
     expect(DEFAULT_CONFIG.badWindowMs).toBe(150);
+    expect(DEFAULT_CONFIG.perfectCenterOffsetMs).toBe(0);
     expect(DEFAULT_CONFIG.timingBarSpeed).toBe(1.0);
     expect(DEFAULT_CONFIG.beatsToInput).toBe(4);
     expect(DEFAULT_CONFIG.directions).toEqual(['up', 'down', 'left', 'right']);
@@ -29,10 +30,12 @@ describe('Beatmap types', () => {
       beat: 0,
       arrowCount: 4,
       perfectWindowMs: 10,
+      perfectCenterOffsetMs: -120,
       beatsToInput: 2,
     };
     const effective = getEffectiveConfig(base, round);
     expect(effective.perfectWindowMs).toBe(10);
+    expect(effective.perfectCenterOffsetMs).toBe(-120);
     expect(effective.beatsToInput).toBe(2);
     // Non-overridden values stay as base
     expect(effective.greatWindowMs).toBe(50);

@@ -4,6 +4,7 @@ import { TimingBarRenderer } from './TimingBarRenderer';
 import { ScoreRenderer } from './ScoreRenderer';
 import { EffectsRenderer } from './EffectsRenderer';
 import type { Grade } from '../types/beatmap';
+import { TimingBar, PERFECT_ZONE_POSITION } from '../game/TimingBar';
 
 const GRADE_PARTICLE_COLORS: Record<Grade, string> = {
   perfect: '#00ffff',
@@ -23,9 +24,22 @@ export class Renderer {
   private effects = new EffectsRenderer();
   private lastJudgmentId: number = 0;
 
+  private _getPerfectZonePosition(snap: GameSnapshot): number {
+    const round = snap.activeRound;
+    if (!round) return PERFECT_ZONE_POSITION;
+    const beatsToInput = round.config.beatsToInput ?? 4;
+    const beatDurationMs = 60000 / round.config.bpm;
+    const rawZonePosition = round.config.perfectZonePosition ?? PERFECT_ZONE_POSITION;
+    const perfectZonePosition = Math.max(0.01, Math.min(1, rawZonePosition));
+    const offsetMs = round.config.perfectCenterOffsetMs ?? 0;
+    const barDurationMs = beatsToInput * beatDurationMs;
+    return TimingBar.getPerfectPosition(barDurationMs, offsetMs, perfectZonePosition);
+  }
+
   draw(ctx: CanvasRenderingContext2D, snap: GameSnapshot, dt: number): void {
     const w = ctx.canvas.width;
     const h = ctx.canvas.height;
+    const perfectZonePosition = this._getPerfectZonePosition(snap);
 
     // Clear
     ctx.fillStyle = '#0a0a0a';
@@ -45,7 +59,7 @@ export class Renderer {
         this.scoreUI.drawCombo(ctx, snap.combo, w / 2, 80);
         if (snap.marker) this.scoreUI.drawMarker(ctx, snap.marker, w / 2, 120);
         this.arrows.draw(ctx, snap.arrowStates, w / 2, h / 2 - 60);
-        this.timingBar.draw(ctx, 0, w / 2, h / 2 + 40, false);
+        this.timingBar.draw(ctx, 0, w / 2, h / 2 + 40, false, perfectZonePosition);
         break;
 
       case 'playing':
@@ -54,7 +68,7 @@ export class Renderer {
         this.scoreUI.drawCombo(ctx, snap.combo, w / 2, 80);
         if (snap.marker) this.scoreUI.drawMarker(ctx, snap.marker, w / 2, 120);
         this.arrows.draw(ctx, snap.arrowStates, w / 2, h / 2 - 60);
-        this.timingBar.draw(ctx, snap.timingBarProgress, w / 2, h / 2 + 40, true);
+        this.timingBar.draw(ctx, snap.timingBarProgress, w / 2, h / 2 + 40, true, perfectZonePosition);
         // Hint text
         ctx.font = '16px monospace';
         ctx.fillStyle = '#666';
@@ -82,7 +96,7 @@ export class Renderer {
         this.scoreUI.drawCombo(ctx, snap.combo, w / 2, 80);
         // Show arrows (frozen) and timing bar with ball overshooting past the end
         this.arrows.draw(ctx, snap.arrowStates, w / 2, h / 2 - 60);
-        this.timingBar.draw(ctx, snap.timingBarProgress, w / 2, h / 2 + 40, true);
+        this.timingBar.draw(ctx, snap.timingBarProgress, w / 2, h / 2 + 40, true, perfectZonePosition);
         if (snap.judgment) {
           this.scoreUI.drawGrade(ctx, snap.judgment.grade, w / 2, h / 2 - 20);
           if (snap.judgment.pointsEarned > 0) {
@@ -99,7 +113,7 @@ export class Renderer {
         this.scoreUI.drawLevel(ctx, snap.level, 20, 20);
         this.scoreUI.drawScore(ctx, snap.score, w - 20, 20);
         this.scoreUI.drawCombo(ctx, snap.combo, w / 2, 80);
-        this.timingBar.draw(ctx, snap.timingBarProgress, w / 2, h / 2 + 40, true);
+        this.timingBar.draw(ctx, snap.timingBarProgress, w / 2, h / 2 + 40, true, perfectZonePosition);
         // Fading grade overlay during transition
         if (snap.judgment && snap.judgmentAgeMs < JUDGMENT_OVERLAY_MS) {
           const alpha = 1 - snap.judgmentAgeMs / JUDGMENT_OVERLAY_MS;

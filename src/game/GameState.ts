@@ -27,6 +27,8 @@ export interface JudgmentResult {
 export interface GameSnapshot {
   phase: GamePhase;
   currentBeat: number;
+  /** Absolute beat where the current round's perfect center occurs, if available. */
+  perfectCenterBeat: number | null;
   activeRound: ActiveRound | null;
   judgment: JudgmentResult | null;
   judgmentAgeMs: number;

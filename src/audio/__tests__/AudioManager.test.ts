@@ -1,0 +1,84 @@
+import { AudioManager } from '../AudioManager';
+
+function createMockAudioContext() {
+  const mockGainNode = {
+    gain: { value: 0, setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+    connect: vi.fn(),
+  };
+  const mockSourceNode = {
+    buffer: null as AudioBuffer | null,
+    connect: vi.fn(),
+    start: vi.fn(),
+    stop: vi.fn(),
+  };
+  const mockBuffer = {
+    duration: 0.1,
+    length: 4410,
+    numberOfChannels: 1,
+    sampleRate: 44100,
+    getChannelData: vi.fn(() => new Float32Array(4410)),
+    copyFromChannel: vi.fn(),
+    copyToChannel: vi.fn(),
+  } as AudioBuffer;
+
+  const ctx = {
+    state: 'running',
+    currentTime: 1.0,
+    destination: {},
+    resume: vi.fn().mockResolvedValue(undefined),
+    createBufferSource: vi.fn(() => mockSourceNode),
+    createGain: vi.fn(() => mockGainNode),
+    createOscillator: vi.fn(() => ({
+      connect: vi.fn(),
+      start: vi.fn(),
+      stop: vi.fn(),
+      frequency: { value: 0 },
+      type: 'sine',
+    })),
+    decodeAudioData: vi.fn().mockResolvedValue(mockBuffer),
+  } as unknown as AudioContext;
+
+  return { ctx, mockBuffer, mockSourceNode, mockGainNode };
+}
+
+describe('AudioManager SFX', () => {
+  let audio: AudioManager;
+  let mock: ReturnType<typeof createMockAudioContext>;
+
+  beforeEach(() => {
+    mock = createMockAudioContext();
+    audio = new AudioManager();
+    audio['_ctx'] = mock.ctx;
+  });
+
+  describe('loadSfx', () => {
+    it('decodes array buffer and stores it by name', async () => {
+      const fakeData = new ArrayBuffer(100);
+      await audio.loadSfx('perfect', fakeData);
+      expect(mock.ctx.decodeAudioData).toHaveBeenCalledWith(fakeData);
+      expect(audio.hasSfx('perfect')).toBe(true);
+    });
+
+    it('reports false for unloaded SFX', () => {
+      expect(audio.hasSfx('perfect')).toBe(false);
+    });
+  });
+
+  describe('playSfx', () => {
+    it('creates buffer source and plays loaded SFX', async () => {
+      const fakeData = new ArrayBuffer(100);
+      await audio.loadSfx('perfect', fakeData);
+      audio.playSfx('perfect');
+
+      expect(mock.ctx.createBufferSource).toHaveBeenCalled();
+      expect(mock.mockSourceNode.buffer).toBe(mock.mockBuffer);
+      expect(mock.mockSourceNode.connect).toHaveBeenCalledWith(mock.ctx.destination);
+      expect(mock.mockSourceNode.start).toHaveBeenCalled();
+    });
+
+    it('does nothing silently for unloaded SFX', () => {
+      audio.playSfx('perfect');
+      expect(mock.ctx.createBufferSource).not.toHaveBeenCalled();
+    });
+  });
+});

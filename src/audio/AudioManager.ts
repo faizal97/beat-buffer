@@ -1,7 +1,9 @@
 import type { Grade } from '../types/beatmap';
+import type { SfxName } from './sfx';
 
 export class AudioManager {
   private _ctx: AudioContext | null = null;
+  private _sfxBuffers: Map<string, AudioBuffer> = new Map();
 
   get context(): AudioContext {
     if (!this._ctx) {
@@ -61,6 +63,27 @@ export class AudioManager {
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
     osc.start(t);
     osc.stop(t + 0.15);
+  }
+
+  /** Decode an ArrayBuffer and store it as a named SFX. */
+  async loadSfx(name: SfxName, data: ArrayBuffer): Promise<void> {
+    const buffer = await this.context.decodeAudioData(data);
+    this._sfxBuffers.set(name, buffer);
+  }
+
+  /** Check if an SFX has been loaded. */
+  hasSfx(name: SfxName): boolean {
+    return this._sfxBuffers.has(name);
+  }
+
+  /** Play a pre-loaded SFX by name. No-op if not loaded. */
+  playSfx(name: SfxName): void {
+    const buffer = this._sfxBuffers.get(name);
+    if (!buffer) return;
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.context.destination);
+    source.start();
   }
 
   /** Play a short blip when player presses a correct arrow key. */

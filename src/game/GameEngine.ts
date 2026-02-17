@@ -67,7 +67,8 @@ export class GameEngine {
   }
 
   onSpacebar(timeMs: number): void {
-    if (this._phase !== 'playing') return;
+    // Spacebar is only valid after the full arrow pattern is completed.
+    if (this._phase !== 'playing' || !this._input.isComplete) return;
     this._resolveSpacebar(timeMs);
   }
 
@@ -413,6 +414,7 @@ export class GameEngine {
       correctArrows,
       totalArrows,
       pointsEarned: points,
+      perfectCombo: this._score.combo,
     };
     this._lastJudgmentTimeMs = timeMs;
     this._judgmentId++;

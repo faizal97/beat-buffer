@@ -22,6 +22,8 @@ export interface JudgmentResult {
   correctArrows: number;
   totalArrows: number;
   pointsEarned: number;
+  /** Current perfect streak combo after this judgment. */
+  perfectCombo: number;
 }
 
 export interface GameSnapshot {

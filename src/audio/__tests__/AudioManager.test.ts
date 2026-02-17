@@ -138,6 +138,31 @@ describe('AudioManager SFX', () => {
       expect(mock.ctx.createBufferSource).not.toHaveBeenCalled();
       expect(mock.ctx.createOscillator).toHaveBeenCalled();
     });
+
+    it('adds escalation layer for perfect streak x2+', async () => {
+      const fakeData = new ArrayBuffer(100);
+      await audio.loadSfx('perfect', fakeData);
+
+      audio.playGradeSound('perfect', 2);
+
+      // Base perfect SFX + synth accent layer
+      expect(mock.ctx.createBufferSource).toHaveBeenCalled();
+      expect(mock.ctx.createOscillator).toHaveBeenCalled();
+    });
+
+    it('uses banger stack at perfect streak x5+', async () => {
+      const fakeData = new ArrayBuffer(100);
+      await audio.loadSfx('perfect', fakeData);
+      await audio.loadSfx('level-up', fakeData);
+      await audio.loadSfx('round-start', fakeData);
+
+      audio.playGradeSound('perfect', 5);
+
+      // Base perfect + level-up + round-start layers.
+      expect(mock.ctx.createBufferSource).toHaveBeenCalledTimes(3);
+      // Banger synth chord/stack should also fire.
+      expect(mock.ctx.createOscillator).toHaveBeenCalled();
+    });
   });
 
   describe('arrow blip routing', () => {

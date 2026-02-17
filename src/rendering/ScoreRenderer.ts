@@ -59,8 +59,58 @@ export class ScoreRenderer {
     ctx.fillText(String(level), x, y + 18);
   }
 
-  drawGrade(ctx: CanvasRenderingContext2D, grade: Grade, x: number, y: number): void {
+  drawGrade(ctx: CanvasRenderingContext2D, grade: Grade, x: number, y: number, perfectCombo: number = 0): void {
     const color = GRADE_COLORS[grade];
+
+    if (grade === 'perfect') {
+      const streak = Math.max(1, perfectCombo);
+      const label = streak > 1 ? `PERFECT X${streak}` : 'PERFECT';
+      const isEpicStreak = streak >= 5;
+      const subtleLevel = Math.min(streak, 4);
+      const fontSize = isEpicStreak
+        ? Math.min(88, 72 + (streak - 5) * 3)
+        : 56 + (subtleLevel - 1) * 2;
+      const glow = isEpicStreak
+        ? Math.min(96, 56 + (streak - 5) * 8)
+        : 30 + (subtleLevel - 1) * 4;
+
+      ctx.save();
+      ctx.font = `${fontSize}px ${FONTS.display}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      if (isEpicStreak) {
+        const grad = ctx.createLinearGradient(x - 220, y - 30, x + 220, y + 30);
+        grad.addColorStop(0, '#00e5ff');
+        grad.addColorStop(0.5, '#ffffff');
+        grad.addColorStop(1, '#ffc857');
+        ctx.fillStyle = grad;
+        ctx.shadowColor = '#ffffff';
+      } else {
+        ctx.fillStyle = color;
+        ctx.shadowColor = color;
+      }
+      ctx.shadowBlur = glow;
+      ctx.fillText(label, x, y);
+
+      ctx.shadowBlur = glow * 1.5;
+      ctx.globalAlpha = 0.28;
+      ctx.fillText(label, x, y);
+      ctx.globalAlpha = 1;
+
+      if (streak > 1) {
+        ctx.shadowBlur = 0;
+        ctx.font = `600 ${isEpicStreak ? 18 : 14}px ${FONTS.ui}`;
+        ctx.fillStyle = isEpicStreak ? 'rgba(255, 200, 87, 0.95)' : 'rgba(255, 255, 255, 0.72)';
+        const subtitle = isEpicStreak
+          ? 'LEGENDARY STREAK'
+          : (streak === 2 ? 'CHAIN START' : streak === 3 ? 'CHAIN BUILD' : 'CHAIN HEAT');
+        ctx.fillText(subtitle, x, y + 42);
+      }
+
+      ctx.restore();
+      return;
+    }
 
     ctx.save();
     ctx.font = `56px ${FONTS.display}`;

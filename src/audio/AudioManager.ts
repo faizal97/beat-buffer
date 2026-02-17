@@ -42,13 +42,19 @@ export class AudioManager {
     osc.stop(t + 0.05);
   }
 
-  /** Play a grade feedback sound. Uses SFX buffer if loaded, else oscillator. */
-  playGradeSound(grade: Grade): void {
+  /** Play a grade feedback sound. Uses SFX buffer if loaded, else oscillator.
+   *  For perfect judgments, `perfectCombo` controls streak escalation effects. */
+  playGradeSound(grade: Grade, perfectCombo: number = 0): void {
     if (this.hasSfx(grade as SfxName)) {
       this.playSfx(grade as SfxName);
-      return;
+    } else {
+      this._playGradeOscillator(grade);
     }
-    this._playGradeOscillator(grade);
+
+    if (grade === 'perfect') {
+      const streak = Math.max(1, perfectCombo || 1);
+      this._playPerfectStreakLayer(streak);
+    }
   }
 
   /** Original oscillator-based grade sound (fallback). */
@@ -74,6 +80,78 @@ export class AudioManager {
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
     osc.start(t);
     osc.stop(t + 0.15);
+  }
+
+  private _playPerfectStreakLayer(streak: number): void {
+    const ctx = this.context;
+    const t = ctx.currentTime;
+
+    if (streak < 2) return;
+
+    if (streak === 2) {
+      this._playTone(1480, t + 0.01, 0.12, 0.05, 'triangle');
+      return;
+    }
+
+    if (streak === 3) {
+      this._playTone(1320, t + 0.01, 0.1, 0.05, 'triangle');
+      this._playTone(1760, t + 0.08, 0.13, 0.055, 'triangle');
+      return;
+    }
+
+    if (streak === 4) {
+      this._playTone(1100, t + 0.01, 0.11, 0.055, 'triangle');
+      this._playTone(1480, t + 0.07, 0.12, 0.06, 'triangle');
+      this._playTone(1980, t + 0.14, 0.16, 0.065, 'sine');
+      return;
+    }
+
+    // x5+ banger layer
+    const extra = Math.min(streak - 5, 5);
+    const scale = 1 + extra * 0.08;
+
+    this._playTone(220, t, 0.24, 0.13 * scale, 'sine');
+    this._playTone(440, t + 0.01, 0.34, 0.09 * scale, 'square');
+    this._playTone(554.37, t + 0.015, 0.36, 0.08 * scale, 'square');
+    this._playTone(659.25, t + 0.02, 0.38, 0.08 * scale, 'square');
+    this._playTone(1320, t + 0.02, 0.22, 0.08 * scale, 'triangle');
+    this._playTone(1760, t + 0.08, 0.24, 0.07 * scale, 'triangle');
+
+    // Layer existing SFX for extra impact when available.
+    this._playSfxLayer('level-up', 0.85);
+    this._playSfxLayer('round-start', 0.35);
+  }
+
+  private _playTone(
+    frequency: number,
+    startTime: number,
+    durationSec: number,
+    volume: number,
+    type: OscillatorType,
+  ): void {
+    const ctx = this.context;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = type;
+    osc.frequency.value = frequency;
+    gain.gain.setValueAtTime(volume, startTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, startTime + durationSec);
+    osc.start(startTime);
+    osc.stop(startTime + durationSec);
+  }
+
+  private _playSfxLayer(name: SfxName, volume: number): void {
+    const buffer = this._sfxBuffers.get(name);
+    if (!buffer) return;
+    const source = this.context.createBufferSource();
+    const gain = this.context.createGain();
+    source.buffer = buffer;
+    source.connect(gain);
+    gain.connect(this.context.destination);
+    gain.gain.value = Math.max(0, Math.min(1, volume));
+    source.start();
   }
 
   /** Decode an ArrayBuffer and store it as a named SFX.

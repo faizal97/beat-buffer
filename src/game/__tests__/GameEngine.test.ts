@@ -96,15 +96,15 @@ describe('GameEngine', () => {
     expect(snap.judgment!.grade).toBe('perfect');
   });
 
-  it('allows spacebar even before all arrows are entered', () => {
+  it('ignores spacebar before all arrows are entered', () => {
     engine.start(0);
     engine.getSnapshot(2500);
     const arrows = engine.getSnapshot(2500).activeRound!.event.arrows;
     engine.onKeyDown(arrows[0], 2600);
     engine.onSpacebar(4000);
     const snap = engine.getSnapshot(4000);
-    expect(snap.judgment!.correctArrows).toBe(1);
-    expect(snap.judgment!.totalArrows).toBe(2);
+    expect(snap.phase).toBe('playing');
+    expect(snap.judgment).toBeNull();
   });
 
   it('auto-misses when ball reaches end of bar without spacebar', () => {
@@ -150,6 +150,28 @@ describe('GameEngine', () => {
     arrows.forEach((a, i) => engine.onKeyDown(a, 2600 + i * 50));
     engine.onSpacebar(4000);
     expect(engine.getSnapshot(4000).judgmentId).toBe(1);
+  });
+
+  it('tracks perfect combo on judgments', () => {
+    engine.start(0);
+
+    // First perfect (round 1 at ~4000ms)
+    let snap = engine.getSnapshot(2500);
+    let arrows = snap.activeRound!.event.arrows;
+    arrows.forEach((a, i) => engine.onKeyDown(a, 2600 + i * 40));
+    engine.onSpacebar(4000);
+    snap = engine.getSnapshot(4000);
+    expect(snap.judgment!.grade).toBe('perfect');
+    expect(snap.judgment!.perfectCombo).toBe(1);
+
+    // Second perfect (round 2 at ~7000ms)
+    snap = engine.getSnapshot(5301);
+    arrows = snap.activeRound!.event.arrows;
+    arrows.forEach((a, i) => engine.onKeyDown(a, 5400 + i * 40));
+    engine.onSpacebar(7000);
+    snap = engine.getSnapshot(7000);
+    expect(snap.judgment!.grade).toBe('perfect');
+    expect(snap.judgment!.perfectCombo).toBe(2);
   });
 
   it('reports isComplete false initially', () => {
@@ -261,8 +283,10 @@ describe('GameEngine — beat lock', () => {
     engine.start(0);
 
     // Round 1 is active by 2500ms (playing started at ~2300ms)
-    engine.getSnapshot(2500);
-    // Force immediate judgment so flow reaches round-change quickly
+    const firstPlayingSnap = engine.getSnapshot(2500);
+    // Complete pattern, then force immediate judgment so flow reaches round-change quickly
+    const arrows = firstPlayingSnap.activeRound!.event.arrows;
+    arrows.forEach((a, i) => engine.onKeyDown(a, 2500 + i * 10));
     engine.onSpacebar(2500);
     // Judgment ends at 3000ms; with beat lock, it should wait for beat 23 (~11500ms)
     const waitingSnap = engine.getSnapshot(3000);
@@ -273,9 +297,9 @@ describe('GameEngine — beat lock', () => {
 
     const dueSnap = engine.getSnapshot(11500);
     expect(dueSnap.phase).toBe('showing_pattern');
-    const playingSnap = engine.getSnapshot(12400);
-    expect(playingSnap.phase).toBe('playing');
-    expect(playingSnap.level).toBe(2);
+    const secondPlayingSnap = engine.getSnapshot(12400);
+    expect(secondPlayingSnap.phase).toBe('playing');
+    expect(secondPlayingSnap.level).toBe(2);
   });
 
   it('skips overdue locked rounds to prevent timeline drift', () => {

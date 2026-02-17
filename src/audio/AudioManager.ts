@@ -1,3 +1,5 @@
+import type { Grade } from '../types/beatmap';
+
 export class AudioManager {
   private _ctx: AudioContext | null = null;
 
@@ -37,7 +39,7 @@ export class AudioManager {
   }
 
   /** Play a higher-pitched sound for perfect hits, lower for misses, etc. */
-  playGradeSound(grade: string): void {
+  playGradeSound(grade: Grade): void {
     const ctx = this.context;
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
@@ -45,7 +47,7 @@ export class AudioManager {
     osc.connect(gain);
     gain.connect(ctx.destination);
 
-    const freqMap: Record<string, number> = {
+    const freqMap: Record<Grade, number> = {
       perfect: 1200,
       great: 1000,
       cool: 800,

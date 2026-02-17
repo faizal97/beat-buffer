@@ -213,8 +213,10 @@ export class GameEngine {
   }
 
   private _getTimingBarProgress(currentTimeMs: number): number {
-    if (this._phase !== 'playing') return 0;
+    if (this._phase !== 'playing' && this._phase !== 'judgment') return 0;
     const barDurationMs = this._getBarDurationMs();
-    return TimingBar.calculateProgress(currentTimeMs - this._playingStartMs, barDurationMs);
+    if (barDurationMs <= 0) return 1;
+    // Unclamped: allows > 1.0 during judgment (ball overshoots past bar)
+    return Math.max(0, (currentTimeMs - this._playingStartMs) / barDurationMs);
   }
 }

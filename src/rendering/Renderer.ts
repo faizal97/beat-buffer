@@ -77,12 +77,20 @@ export class Renderer {
         break;
 
       case 'judgment':
-        // Instant phase (0 beats) — rarely rendered, but handle for safety
         this.scoreUI.drawLevel(ctx, snap.level, 20, 20);
         this.scoreUI.drawScore(ctx, snap.score, w - 20, 20);
         this.scoreUI.drawCombo(ctx, snap.combo, w / 2, 80);
+        // Show arrows (frozen) and timing bar with ball overshooting past the end
+        this.arrows.draw(ctx, snap.arrowStates, w / 2, h / 2 - 60);
+        this.timingBar.draw(ctx, snap.timingBarProgress, w / 2, h / 2 + 40, true);
         if (snap.judgment) {
           this.scoreUI.drawGrade(ctx, snap.judgment.grade, w / 2, h / 2 - 20);
+          if (snap.judgment.pointsEarned > 0) {
+            ctx.font = '20px monospace';
+            ctx.fillStyle = '#fff';
+            ctx.textAlign = 'center';
+            ctx.fillText(`+${snap.judgment.pointsEarned}`, w / 2, h / 2 + 40);
+          }
         }
         break;
 

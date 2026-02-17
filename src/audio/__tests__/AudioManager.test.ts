@@ -81,4 +81,43 @@ describe('AudioManager SFX', () => {
       expect(mock.ctx.createBufferSource).not.toHaveBeenCalled();
     });
   });
+
+  describe('loadAllSfx', () => {
+    it('fetches and decodes all SFX from manifest', async () => {
+      const fakeFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(100)),
+      });
+      vi.stubGlobal('fetch', fakeFetch);
+
+      await audio.loadAllSfx();
+
+      expect(fakeFetch).toHaveBeenCalledTimes(11);
+      expect(audio.hasSfx('perfect')).toBe(true);
+      expect(audio.hasSfx('miss')).toBe(true);
+      expect(audio.hasSfx('arrow-blip')).toBe(true);
+
+      vi.unstubAllGlobals();
+    });
+
+    it('continues loading if one file fails', async () => {
+      let callCount = 0;
+      const fakeFetch = vi.fn().mockImplementation(() => {
+        callCount++;
+        if (callCount === 1) return Promise.resolve({ ok: false, status: 404 });
+        return Promise.resolve({
+          ok: true,
+          arrayBuffer: () => Promise.resolve(new ArrayBuffer(100)),
+        });
+      });
+      vi.stubGlobal('fetch', fakeFetch);
+
+      await audio.loadAllSfx();
+
+      const loadedCount = audio['_sfxBuffers'].size;
+      expect(loadedCount).toBe(10);
+
+      vi.unstubAllGlobals();
+    });
+  });
 });

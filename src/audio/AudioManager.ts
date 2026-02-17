@@ -1,5 +1,5 @@
 import type { Grade } from '../types/beatmap';
-import type { SfxName } from './sfx';
+import { SFX_FILES, type SfxName } from './sfx';
 
 export class AudioManager {
   private _ctx: AudioContext | null = null;
@@ -74,6 +74,26 @@ export class AudioManager {
   /** Check if an SFX has been loaded. */
   hasSfx(name: SfxName): boolean {
     return this._sfxBuffers.has(name);
+  }
+
+  /** Fetch and decode all SFX files from the manifest. Failures are logged, not thrown. */
+  async loadAllSfx(): Promise<void> {
+    const entries = Object.entries(SFX_FILES) as [SfxName, string][];
+    await Promise.all(
+      entries.map(async ([name, path]) => {
+        try {
+          const response = await fetch(path);
+          if (!response.ok) {
+            console.warn(`SFX load failed: ${name} (${response.status})`);
+            return;
+          }
+          const data = await response.arrayBuffer();
+          await this.loadSfx(name, data);
+        } catch (err) {
+          console.warn(`SFX load error: ${name}`, err);
+        }
+      }),
+    );
   }
 
   /** Play a pre-loaded SFX by name. No-op if not loaded. */

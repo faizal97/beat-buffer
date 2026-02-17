@@ -120,4 +120,42 @@ describe('AudioManager SFX', () => {
       vi.unstubAllGlobals();
     });
   });
+
+  describe('grade sound routing', () => {
+    it('uses SFX buffer when loaded', async () => {
+      const fakeData = new ArrayBuffer(100);
+      await audio.loadSfx('perfect', fakeData);
+
+      audio.playGradeSound('perfect');
+
+      expect(mock.ctx.createBufferSource).toHaveBeenCalled();
+      expect(mock.ctx.createOscillator).not.toHaveBeenCalled();
+    });
+
+    it('falls back to oscillator when SFX not loaded', () => {
+      audio.playGradeSound('perfect');
+
+      expect(mock.ctx.createBufferSource).not.toHaveBeenCalled();
+      expect(mock.ctx.createOscillator).toHaveBeenCalled();
+    });
+  });
+
+  describe('arrow blip routing', () => {
+    it('uses SFX buffer when loaded', async () => {
+      const fakeData = new ArrayBuffer(100);
+      await audio.loadSfx('arrow-blip', fakeData);
+
+      audio.playArrowBlip();
+
+      expect(mock.ctx.createBufferSource).toHaveBeenCalled();
+      expect(mock.ctx.createOscillator).not.toHaveBeenCalled();
+    });
+
+    it('falls back to oscillator when SFX not loaded', () => {
+      audio.playArrowBlip();
+
+      expect(mock.ctx.createBufferSource).not.toHaveBeenCalled();
+      expect(mock.ctx.createOscillator).toHaveBeenCalled();
+    });
+  });
 });

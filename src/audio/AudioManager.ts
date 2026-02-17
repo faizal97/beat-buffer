@@ -40,8 +40,17 @@ export class AudioManager {
     osc.stop(t + 0.05);
   }
 
-  /** Play a higher-pitched sound for perfect hits, lower for misses, etc. */
+  /** Play a grade feedback sound. Uses SFX buffer if loaded, else oscillator. */
   playGradeSound(grade: Grade): void {
+    if (this.hasSfx(grade as SfxName)) {
+      this.playSfx(grade as SfxName);
+      return;
+    }
+    this._playGradeOscillator(grade);
+  }
+
+  /** Original oscillator-based grade sound (fallback). */
+  private _playGradeOscillator(grade: Grade): void {
     const ctx = this.context;
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
@@ -106,8 +115,17 @@ export class AudioManager {
     source.start();
   }
 
-  /** Play a short blip when player presses a correct arrow key. */
+  /** Play arrow input blip. Uses SFX buffer if loaded, else oscillator. */
   playArrowBlip(): void {
+    if (this.hasSfx('arrow-blip')) {
+      this.playSfx('arrow-blip');
+      return;
+    }
+    this._playArrowBlipOscillator();
+  }
+
+  /** Original oscillator-based arrow blip (fallback). */
+  private _playArrowBlipOscillator(): void {
     const ctx = this.context;
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
@@ -121,4 +139,19 @@ export class AudioManager {
     osc.start(t);
     osc.stop(t + 0.03);
   }
+
+  /** Play wrong arrow sound. No-op if SFX not loaded. */
+  playArrowWrong(): void { this.playSfx('arrow-wrong'); }
+
+  /** Play combo break sound. No-op if SFX not loaded. */
+  playComboBreak(): void { this.playSfx('combo-break'); }
+
+  /** Play round start notification. No-op if SFX not loaded. */
+  playRoundStart(): void { this.playSfx('round-start'); }
+
+  /** Play game over sound. No-op if SFX not loaded. */
+  playGameOver(): void { this.playSfx('game-over'); }
+
+  /** Play level up sound. No-op if SFX not loaded. */
+  playLevelUp(): void { this.playSfx('level-up'); }
 }

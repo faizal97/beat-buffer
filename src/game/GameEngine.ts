@@ -105,7 +105,8 @@ export class GameEngine {
           const barElapsed = currentTimeMs - this._playingStartMs;
           if (barElapsed >= barDurationMs) {
             // Ball reached the end — auto-miss
-            this._resolveAsGrade('miss', barDurationMs, currentTimeMs);
+            const offsetMs = TimingBar.getOffsetFromPerfect(barDurationMs, barDurationMs);
+            this._resolveAsGrade('miss', offsetMs, currentTimeMs);
             transitioned = true;
           }
           break;

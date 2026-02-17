@@ -1,3 +1,5 @@
+import { PERFECT_ZONE_POSITION } from '../game/TimingBar';
+
 export class TimingBarRenderer {
   private readonly barWidth = 600;
   private readonly barHeight = 20;
@@ -17,8 +19,8 @@ export class TimingBarRenderer {
     ctx.roundRect(barX, y, this.barWidth, this.barHeight, 10);
     ctx.fill();
 
-    // Perfect zone glow (centered at 50%)
-    const perfectCenter = barX + this.barWidth * 0.5;
+    // Perfect zone glow (at 85% — right side)
+    const perfectCenter = barX + this.barWidth * PERFECT_ZONE_POSITION;
     const perfectWidth = 60;
     const gradient = ctx.createRadialGradient(
       perfectCenter, y + this.barHeight / 2, 0,
@@ -30,7 +32,7 @@ export class TimingBarRenderer {
     ctx.fillStyle = gradient;
     ctx.fillRect(perfectCenter - perfectWidth, y - 5, perfectWidth * 2, this.barHeight + 10);
 
-    // Zone markers
+    // Zone marker line
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -44,14 +46,14 @@ export class TimingBarRenderer {
       const ballY = y + this.barHeight / 2;
       const ballRadius = 10;
 
-      // Glow
+      ctx.save();
       ctx.shadowColor = '#4af';
       ctx.shadowBlur = 15;
       ctx.beginPath();
       ctx.arc(ballX, ballY, ballRadius, 0, Math.PI * 2);
       ctx.fillStyle = '#fff';
       ctx.fill();
-      ctx.shadowBlur = 0;
+      ctx.restore();
     }
 
     // Bar border

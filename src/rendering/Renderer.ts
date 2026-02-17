@@ -37,31 +37,26 @@ export class Renderer {
         break;
 
       case 'showing_pattern':
-      case 'awaiting_input':
         this.scoreUI.drawLevel(ctx, snap.level, 20, 20);
         this.scoreUI.drawScore(ctx, snap.score, w - 20, 20);
         this.scoreUI.drawCombo(ctx, snap.combo, w / 2, 80);
         if (snap.marker) this.scoreUI.drawMarker(ctx, snap.marker, w / 2, 120);
         this.arrows.draw(ctx, snap.arrowStates, w / 2, h / 2 - 60);
         this.timingBar.draw(ctx, 0, w / 2, h / 2 + 40, false);
-        if (snap.phase === 'awaiting_input') {
-          ctx.font = '16px monospace';
-          ctx.fillStyle = '#666';
-          ctx.textAlign = 'center';
-          ctx.fillText('Enter the arrows, then press SPACE on the beat', w / 2, h / 2 + 100);
-        }
         break;
 
-      case 'timing_bar':
+      case 'playing':
         this.scoreUI.drawLevel(ctx, snap.level, 20, 20);
         this.scoreUI.drawScore(ctx, snap.score, w - 20, 20);
         this.scoreUI.drawCombo(ctx, snap.combo, w / 2, 80);
+        if (snap.marker) this.scoreUI.drawMarker(ctx, snap.marker, w / 2, 120);
         this.arrows.draw(ctx, snap.arrowStates, w / 2, h / 2 - 60);
         this.timingBar.draw(ctx, snap.timingBarProgress, w / 2, h / 2 + 40, true);
+        // Hint text
         ctx.font = '16px monospace';
-        ctx.fillStyle = '#4af';
+        ctx.fillStyle = '#666';
         ctx.textAlign = 'center';
-        ctx.fillText('Press SPACE!', w / 2, h / 2 + 100);
+        ctx.fillText('Enter arrows + press SPACE on the beat!', w / 2, h / 2 + 100);
         break;
 
       case 'judgment':
@@ -76,7 +71,6 @@ export class Renderer {
             ctx.textAlign = 'center';
             ctx.fillText(`+${snap.judgment.pointsEarned}`, w / 2, h / 2 + 40);
           }
-          // Spawn particles on phase enter
           if (this.lastPhase !== 'judgment') {
             this.effects.spawnGradeParticles(
               w / 2, h / 2,
@@ -92,6 +86,10 @@ export class Renderer {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('Skipped...', w / 2, h / 2);
+        break;
+
+      case 'next_round':
+        // Instant phase — resolved before rendering
         break;
 
       case 'game_over':

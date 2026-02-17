@@ -15,7 +15,6 @@ let engine = new GameEngine(TEST_BEATMAP);
 let started = false;
 let lastTimestamp = 0;
 
-// Start on first user interaction (required for AudioContext)
 async function startGame(): Promise<void> {
   await audio.resume();
   engine = new GameEngine(TEST_BEATMAP);
@@ -23,7 +22,6 @@ async function startGame(): Promise<void> {
   started = true;
 }
 
-// Input handling
 document.addEventListener('keydown', (e) => {
   if (e.repeat) return;
 
@@ -41,41 +39,40 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  // Arrow input
+  // Arrow input — accepted during playing phase
   const dir = InputManager.keyToDirection(e.code);
   if (dir) {
     e.preventDefault();
-    if (snap.phase === 'awaiting_input') {
-      const prevIndex = snap.arrowStates.filter(a => a.state === 'correct').length;
+    if (snap.phase === 'playing') {
+      const prevCorrect = snap.arrowStates.filter(a => a.state === 'correct').length;
       engine.onKeyDown(dir, timeMs);
       const postSnap = engine.getSnapshot(timeMs);
-      const newIndex = postSnap.arrowStates.filter(a => a.state === 'correct').length;
-      if (newIndex > prevIndex) {
+      const newCorrect = postSnap.arrowStates.filter(a => a.state === 'correct').length;
+      if (newCorrect > prevCorrect) {
         audio.playArrowBlip();
       }
     }
     return;
   }
 
-  // Spacebar
+  // Spacebar — accepted during playing phase
   if (InputManager.isSpacebar(e.key)) {
     e.preventDefault();
-    engine.onSpacebar(timeMs);
-    // Play grade sound
-    const postSnap = engine.getSnapshot(timeMs);
-    if (postSnap.judgment) {
-      audio.playGradeSound(postSnap.judgment.grade);
+    if (snap.phase === 'playing') {
+      engine.onSpacebar(timeMs);
+      const postSnap = engine.getSnapshot(timeMs);
+      if (postSnap.judgment) {
+        audio.playGradeSound(postSnap.judgment.grade);
+      }
     }
   }
 });
 
-// Game loop
 function gameLoop(timestamp: number): void {
   const dt = lastTimestamp ? (timestamp - lastTimestamp) / 1000 : 0;
   lastTimestamp = timestamp;
 
   if (!started) {
-    // Draw "press any key to start" screen
     ctx.fillStyle = '#0a0a0a';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.font = 'bold 48px monospace';

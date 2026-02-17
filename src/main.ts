@@ -14,6 +14,9 @@ const renderer = new Renderer();
 let engine = new GameEngine(TEST_BEATMAP);
 let started = false;
 let lastTimestamp = 0;
+let prevCombo = 0;
+let prevPhase = '';
+let prevLevel = 0;
 
 async function startGame(): Promise<void> {
   await audio.resume();
@@ -21,6 +24,9 @@ async function startGame(): Promise<void> {
   engine = new GameEngine(TEST_BEATMAP);
   engine.start(audio.currentTimeMs);
   started = true;
+  prevCombo = 0;
+  prevPhase = 'countdown';
+  prevLevel = 0;
 }
 
 document.addEventListener('keydown', (e) => {
@@ -51,6 +57,8 @@ document.addEventListener('keydown', (e) => {
       const newCorrect = postSnap.arrowStates.filter(a => a.state === 'correct').length;
       if (newCorrect > prevCorrect) {
         audio.playArrowBlip();
+      } else if (newCorrect === 0 && prevCorrect > 0) {
+        audio.playArrowWrong();
       }
     }
     return;
@@ -87,6 +95,24 @@ function gameLoop(timestamp: number): void {
   } else {
     const timeMs = audio.currentTimeMs;
     const snap = engine.getSnapshot(timeMs);
+
+    // SFX triggers based on state changes
+    if (snap.combo === 0 && prevCombo > 0 && snap.phase !== 'countdown') {
+      audio.playComboBreak();
+    }
+    if (snap.phase === 'showing_pattern' && prevPhase !== 'showing_pattern') {
+      audio.playRoundStart();
+    }
+    if (snap.phase === 'game_over' && prevPhase !== 'game_over') {
+      audio.playGameOver();
+    }
+    if (snap.level > prevLevel && prevLevel > 0) {
+      audio.playLevelUp();
+    }
+    prevCombo = snap.combo;
+    prevPhase = snap.phase;
+    prevLevel = snap.level;
+
     renderer.draw(ctx, snap, dt);
   }
 

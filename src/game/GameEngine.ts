@@ -1,0 +1,220 @@
+import type { Beatmap, Direction, Grade } from '../types/beatmap';
+import type { GamePhase, ActiveRound, JudgmentResult, GameSnapshot } from './GameState';
+import { getEffectiveConfig } from '../types/beatmap';
+import { TimingEngine } from './TimingEngine';
+import { TimingBar } from './TimingBar';
+import { ScoreManager } from './ScoreManager';
+import { InputManager } from './InputManager';
+import { BeatmapRunner } from './BeatmapRunner';
+
+const COUNTDOWN_BEATS = 3;
+const SHOWING_BEATS = 1;
+const JUDGMENT_BEATS = 1;
+
+export class GameEngine {
+  private _timing: TimingEngine;
+  private _score: ScoreManager;
+  private _input: InputManager;
+  private _runner: BeatmapRunner;
+
+  private _phase: GamePhase = 'countdown';
+  private _phaseStartBeat: number = 0;
+  private _activeRound: ActiveRound | null = null;
+  private _judgment: JudgmentResult | null = null;
+  private _countdownValue: number = 3;
+  private _timingBarStartMs: number = 0;
+  private _started: boolean = false;
+
+  constructor(beatmap: Beatmap) {
+    this._timing = new TimingEngine(beatmap.defaultConfig.bpm, beatmap.startOffset);
+    this._score = new ScoreManager();
+    this._input = new InputManager();
+    this._runner = new BeatmapRunner(beatmap);
+  }
+
+  start(currentTimeMs: number): void {
+    this._timing.start(currentTimeMs);
+    this._phase = 'countdown';
+    this._phaseStartBeat = 0;
+    this._started = true;
+  }
+
+  onKeyDown(direction: Direction, _timeMs: number): void {
+    if (this._phase !== 'awaiting_input') return;
+    this._input.processArrow(direction);
+    if (this._input.isComplete) {
+      this._enterTimingBar(_timeMs);
+    }
+  }
+
+  onSpacebar(timeMs: number): void {
+    if (this._phase !== 'timing_bar') return;
+    this._resolveTimingBar(timeMs);
+  }
+
+  getSnapshot(currentTimeMs: number): GameSnapshot {
+    if (this._started) {
+      this._update(currentTimeMs);
+    }
+
+    const currentBeat = this._started ? this._timing.getCurrentBeat(currentTimeMs) : 0;
+
+    return {
+      phase: this._phase,
+      currentBeat,
+      activeRound: this._activeRound,
+      judgment: this._judgment,
+      score: this._score.totalScore,
+      combo: this._score.combo,
+      maxCombo: this._score.maxCombo,
+      level: this._activeRound?.event.level ?? 0,
+      marker: this._runner.lastMarker,
+      countdownValue: this._countdownValue,
+      arrowStates: this._input.getArrowStates(),
+      timingBarProgress: this._getTimingBarProgress(currentTimeMs),
+      isComplete: this._phase === 'game_over',
+    };
+  }
+
+  private _update(currentTimeMs: number): void {
+    const beat = this._timing.getCurrentBeat(currentTimeMs);
+
+    // Loop to chain transitions that happen at the same beat
+    let transitioned = true;
+    while (transitioned) {
+      transitioned = false;
+      const elapsed = beat - this._phaseStartBeat;
+
+      switch (this._phase) {
+        case 'countdown':
+          this._countdownValue = Math.max(0, Math.ceil(COUNTDOWN_BEATS - elapsed));
+          if (elapsed >= COUNTDOWN_BEATS) {
+            this._loadNextRound(this._phaseStartBeat + COUNTDOWN_BEATS);
+            transitioned = true;
+          }
+          break;
+
+        case 'showing_pattern':
+          if (elapsed >= SHOWING_BEATS) {
+            this._phase = 'awaiting_input';
+            this._phaseStartBeat = this._phaseStartBeat + SHOWING_BEATS;
+            transitioned = true;
+          }
+          break;
+
+        case 'awaiting_input': {
+          const beatsToInput = this._activeRound?.config.beatsToInput ?? 4;
+          if (elapsed >= beatsToInput) {
+            this._enterTimingBar(currentTimeMs);
+            transitioned = true;
+          }
+          break;
+        }
+
+        case 'timing_bar': {
+          const barDurationMs = this._timing.beatDurationMs; // 1 beat
+          const barElapsed = currentTimeMs - this._timingBarStartMs;
+          if (barElapsed >= barDurationMs) {
+            this._resolveAsGrade('miss', barDurationMs, currentTimeMs);
+            transitioned = true;
+          }
+          break;
+        }
+
+        case 'judgment':
+          if (elapsed >= JUDGMENT_BEATS) {
+            this._advanceAfterJudgment(this._phaseStartBeat + JUDGMENT_BEATS);
+            transitioned = true;
+          }
+          break;
+
+        case 'skipped':
+          if (elapsed >= 1) {
+            this._loadNextRound(this._phaseStartBeat + 1);
+            transitioned = true;
+          }
+          break;
+
+        case 'next_round':
+          this._loadNextRound(beat);
+          transitioned = true;
+          break;
+
+        case 'game_over':
+          break;
+      }
+    }
+  }
+
+  private _loadNextRound(beat: number): void {
+    const round = this._runner.nextRound();
+    if (!round) {
+      this._phase = 'game_over';
+      return;
+    }
+
+    const config = getEffectiveConfig(this._runner.currentConfig, round);
+    this._activeRound = { event: round, config, startBeat: beat };
+    this._input.setPattern(round.arrows);
+    this._judgment = null;
+
+    this._phase = 'showing_pattern';
+    this._phaseStartBeat = beat;
+  }
+
+  private _enterTimingBar(timeMs: number): void {
+    this._phase = 'timing_bar';
+    this._phaseStartBeat = this._timing.getCurrentBeat(timeMs);
+    this._timingBarStartMs = timeMs;
+  }
+
+  private _resolveTimingBar(timeMs: number): void {
+    const barDurationMs = this._timing.beatDurationMs;
+    const barElapsed = timeMs - this._timingBarStartMs;
+    // Perfect center is at 50% of the bar duration
+    const perfectCenterMs = barDurationMs * 0.5;
+    const offsetMs = barElapsed - perfectCenterMs;
+
+    const config = this._activeRound?.config ?? this._runner.currentConfig;
+    const grade = TimingBar.calculateGrade(offsetMs, config);
+    this._resolveAsGrade(grade, offsetMs, timeMs);
+  }
+
+  private _resolveAsGrade(grade: Grade, offsetMs: number, timeMs: number): void {
+    const round = this._activeRound;
+    if (!round) return;
+
+    const correctArrows = this._input.correctCount;
+    const totalArrows = this._input.patternLength;
+    const level = round.event.level ?? 1;
+    const scoreMultiplier = round.event.scoreMultiplier ?? 1;
+
+    const points = this._score.scoreRound(grade, level, correctArrows, totalArrows, scoreMultiplier);
+
+    this._judgment = {
+      grade,
+      offsetMs,
+      correctArrows,
+      totalArrows,
+      pointsEarned: points,
+    };
+
+    this._phase = 'judgment';
+    this._phaseStartBeat = this._timing.getCurrentBeat(timeMs);
+
+    // If miss and missSkipsNext, mark next round to skip
+    if (grade === 'miss' && (this._activeRound?.config.missSkipsNext ?? true)) {
+      this._runner.skipNext();
+    }
+  }
+
+  private _advanceAfterJudgment(beat: number): void {
+    this._loadNextRound(beat);
+  }
+
+  private _getTimingBarProgress(currentTimeMs: number): number {
+    if (this._phase !== 'timing_bar') return 0;
+    const barDurationMs = this._timing.beatDurationMs;
+    return TimingBar.calculateProgress(currentTimeMs - this._timingBarStartMs, barDurationMs);
+  }
+}

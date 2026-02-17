@@ -40,6 +40,8 @@ export interface RoundEvent {
   label?: string;
   isFinishMove?: boolean;
   scoreMultiplier?: number;
+  /** Empty bar passes after this round before next arrows appear. Default: level >= 6 ? 1 : 0. */
+  recoveryPasses?: number;
   condition?: RoundCondition;
 }
 

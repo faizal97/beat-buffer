@@ -94,6 +94,22 @@ export class Renderer {
         }
         break;
 
+      case 'transition':
+        // Empty bar sweep between rounds — ball moves, no arrows
+        this.scoreUI.drawLevel(ctx, snap.level, 20, 20);
+        this.scoreUI.drawScore(ctx, snap.score, w - 20, 20);
+        this.scoreUI.drawCombo(ctx, snap.combo, w / 2, 80);
+        this.timingBar.draw(ctx, snap.timingBarProgress, w / 2, h / 2 + 40, true);
+        // Fading grade overlay during transition
+        if (snap.judgment && snap.judgmentAgeMs < JUDGMENT_OVERLAY_MS) {
+          const alpha = 1 - snap.judgmentAgeMs / JUDGMENT_OVERLAY_MS;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          this.scoreUI.drawGrade(ctx, snap.judgment.grade, w / 2, h / 2 - 20);
+          ctx.restore();
+        }
+        break;
+
       case 'skipped':
         ctx.font = '24px monospace';
         ctx.fillStyle = '#666';

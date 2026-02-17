@@ -25,6 +25,8 @@ export class GameEngine {
   private _judgmentId: number = 0;
   private _countdownValue: number = 3;
   private _playingStartMs: number = 0;
+  private _transitionPassesRemaining: number = 0;
+  private _transitionStartMs: number = 0;
   private _started: boolean = false;
 
   constructor(beatmap: Beatmap) {
@@ -108,7 +110,6 @@ export class GameEngine {
           const barDurationMs = this._getBarDurationMs();
           const barElapsed = currentTimeMs - this._playingStartMs;
           if (barElapsed >= barDurationMs) {
-            // Ball reached the end — auto-miss
             const offsetMs = TimingBar.getOffsetFromPerfect(barDurationMs, barDurationMs);
             this._resolveAsGrade('miss', offsetMs, currentTimeMs);
             transitioned = true;
@@ -118,10 +119,29 @@ export class GameEngine {
 
         case 'judgment':
           if (elapsed >= JUDGMENT_BEATS) {
-            this._advanceAfterJudgment(this._phaseStartBeat + JUDGMENT_BEATS, currentTimeMs);
+            this._enterTransitionOrNextRound(this._phaseStartBeat + JUDGMENT_BEATS, currentTimeMs);
             transitioned = true;
           }
           break;
+
+        case 'transition': {
+          const barDurationMs = this._getBarDurationMs();
+          const barElapsed = currentTimeMs - this._transitionStartMs;
+          if (barElapsed >= barDurationMs) {
+            this._transitionPassesRemaining--;
+            if (this._transitionPassesRemaining > 0) {
+              // Start another empty sweep
+              this._transitionStartMs = this._transitionStartMs + barDurationMs;
+              transitioned = true;
+            } else {
+              // All passes done — load next round
+              const newBeat = this._phaseStartBeat + elapsed;
+              this._loadNextRound(newBeat, currentTimeMs);
+              transitioned = true;
+            }
+          }
+          break;
+        }
 
         case 'skipped':
           if (elapsed >= 1) {
@@ -162,7 +182,27 @@ export class GameEngine {
     this._phaseStartBeat = beat;
   }
 
-  /** Spacebar pressed during playing — resolve grade based on ball position. */
+  /** After judgment, enter transition passes or go directly to next round. */
+  private _enterTransitionOrNextRound(beat: number, currentTimeMs: number): void {
+    const level = this._activeRound?.event.level ?? 1;
+    const configuredPasses = this._activeRound?.event.recoveryPasses;
+    const basePasses = configuredPasses ?? (level >= 6 ? 1 : 0);
+
+    // Miss+skip adds 1 more pass for the skipped round
+    const didSkip = this._lastJudgment?.grade === 'miss'
+      && (this._activeRound?.config.missSkipsNext ?? true);
+    const totalPasses = basePasses + (didSkip ? 1 : 0);
+
+    if (totalPasses > 0) {
+      this._phase = 'transition';
+      this._phaseStartBeat = beat;
+      this._transitionPassesRemaining = totalPasses;
+      this._transitionStartMs = currentTimeMs - (this._timing.getCurrentBeat(currentTimeMs) - beat) * this._timing.beatDurationMs;
+    } else {
+      this._loadNextRound(beat, currentTimeMs);
+    }
+  }
+
   private _resolveSpacebar(timeMs: number): void {
     const barDurationMs = this._getBarDurationMs();
     const barElapsed = timeMs - this._playingStartMs;
@@ -202,21 +242,30 @@ export class GameEngine {
     }
   }
 
-  private _advanceAfterJudgment(beat: number, currentTimeMs: number): void {
-    this._loadNextRound(beat, currentTimeMs);
-  }
-
-  /** Total bar duration in ms = beatsToInput * beatDuration. */
   private _getBarDurationMs(): number {
     const beatsToInput = this._activeRound?.config.beatsToInput ?? 4;
     return beatsToInput * this._timing.beatDurationMs;
   }
 
   private _getTimingBarProgress(currentTimeMs: number): number {
-    if (this._phase !== 'playing' && this._phase !== 'judgment') return 0;
-    const barDurationMs = this._getBarDurationMs();
-    if (barDurationMs <= 0) return 1;
-    // Unclamped: allows > 1.0 during judgment (ball overshoots past bar)
-    return Math.max(0, (currentTimeMs - this._playingStartMs) / barDurationMs);
+    if (this._phase === 'playing') {
+      const barDurationMs = this._getBarDurationMs();
+      if (barDurationMs <= 0) return 1;
+      return Math.max(0, (currentTimeMs - this._playingStartMs) / barDurationMs);
+    }
+    if (this._phase === 'judgment') {
+      // Ball overshoots past bar end
+      const barDurationMs = this._getBarDurationMs();
+      if (barDurationMs <= 0) return 1;
+      return Math.max(0, (currentTimeMs - this._playingStartMs) / barDurationMs);
+    }
+    if (this._phase === 'transition') {
+      // Ball sweeps 0→1 for each transition pass
+      const barDurationMs = this._getBarDurationMs();
+      if (barDurationMs <= 0) return 1;
+      const elapsed = currentTimeMs - this._transitionStartMs;
+      return Math.max(0, Math.min(1, elapsed / barDurationMs));
+    }
+    return 0;
   }
 }

@@ -1,0 +1,41 @@
+import type { Direction, Grade, GameConfig, RoundEvent } from '../types/beatmap';
+
+export type GamePhase =
+  | 'countdown'
+  | 'showing_pattern'
+  | 'awaiting_input'
+  | 'timing_bar'
+  | 'judgment'
+  | 'next_round'
+  | 'skipped'
+  | 'game_over';
+
+export interface ActiveRound {
+  event: RoundEvent & { arrows: Direction[] };
+  config: GameConfig;
+  startBeat: number;
+}
+
+export interface JudgmentResult {
+  grade: Grade;
+  offsetMs: number;
+  correctArrows: number;
+  totalArrows: number;
+  pointsEarned: number;
+}
+
+export interface GameSnapshot {
+  phase: GamePhase;
+  currentBeat: number;
+  activeRound: ActiveRound | null;
+  judgment: JudgmentResult | null;
+  score: number;
+  combo: number;
+  maxCombo: number;
+  level: number;
+  marker: string | null;
+  countdownValue: number;
+  arrowStates: { direction: Direction; state: 'pending' | 'correct' }[];
+  timingBarProgress: number;
+  isComplete: boolean;
+}

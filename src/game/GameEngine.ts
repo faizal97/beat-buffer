@@ -22,7 +22,7 @@ export class GameEngine {
   private _activeRound: ActiveRound | null = null;
   private _judgment: JudgmentResult | null = null;
   private _countdownValue: number = 3;
-  private _timingBarStartMs: number = 0;
+  private _playingStartMs: number = 0;
   private _started: boolean = false;
 
   constructor(beatmap: Beatmap) {
@@ -39,17 +39,14 @@ export class GameEngine {
     this._started = true;
   }
 
-  onKeyDown(direction: Direction, timeMs: number): void {
-    if (this._phase !== 'awaiting_input') return;
+  onKeyDown(direction: Direction, _timeMs: number): void {
+    if (this._phase !== 'playing') return;
     this._input.processArrow(direction);
-    if (this._input.isComplete) {
-      this._enterTimingBar(timeMs);
-    }
   }
 
   onSpacebar(timeMs: number): void {
-    if (this._phase !== 'timing_bar') return;
-    this._resolveTimingBar(timeMs);
+    if (this._phase !== 'playing') return;
+    this._resolveSpacebar(timeMs);
   }
 
   getSnapshot(currentTimeMs: number): GameSnapshot {
@@ -79,9 +76,9 @@ export class GameEngine {
   private _update(currentTimeMs: number): void {
     const beat = this._timing.getCurrentBeat(currentTimeMs);
 
-    // Loop to chain transitions that happen at the same beat
     let transitioned = true;
-    while (transitioned) {
+    let maxIterations = 20;
+    while (transitioned && maxIterations-- > 0) {
       transitioned = false;
       const elapsed = beat - this._phaseStartBeat;
 
@@ -96,25 +93,18 @@ export class GameEngine {
 
         case 'showing_pattern':
           if (elapsed >= SHOWING_BEATS) {
-            this._phase = 'awaiting_input';
+            this._phase = 'playing';
             this._phaseStartBeat = this._phaseStartBeat + SHOWING_BEATS;
+            this._playingStartMs = currentTimeMs - (elapsed - SHOWING_BEATS) * this._timing.beatDurationMs;
             transitioned = true;
           }
           break;
 
-        case 'awaiting_input': {
-          const beatsToInput = this._activeRound?.config.beatsToInput ?? 4;
-          if (elapsed >= beatsToInput) {
-            this._enterTimingBar(currentTimeMs);
-            transitioned = true;
-          }
-          break;
-        }
-
-        case 'timing_bar': {
-          const barDurationMs = this._timing.beatDurationMs; // 1 beat
-          const barElapsed = currentTimeMs - this._timingBarStartMs;
+        case 'playing': {
+          const barDurationMs = this._getBarDurationMs();
+          const barElapsed = currentTimeMs - this._playingStartMs;
           if (barElapsed >= barDurationMs) {
+            // Ball reached the end — auto-miss
             this._resolveAsGrade('miss', barDurationMs, currentTimeMs);
             transitioned = true;
           }
@@ -156,7 +146,6 @@ export class GameEngine {
     const runnerConfig = this._runner.currentConfig;
     const config = getEffectiveConfig(runnerConfig, round);
 
-    // Sync BPM if beatmap changed it via ConfigChangeEvent
     if (runnerConfig.bpm !== this._timing.bpm) {
       this._timing.setBpm(runnerConfig.bpm, currentTimeMs);
     }
@@ -169,18 +158,11 @@ export class GameEngine {
     this._phaseStartBeat = beat;
   }
 
-  private _enterTimingBar(timeMs: number): void {
-    this._phase = 'timing_bar';
-    this._phaseStartBeat = this._timing.getCurrentBeat(timeMs);
-    this._timingBarStartMs = timeMs;
-  }
-
-  private _resolveTimingBar(timeMs: number): void {
-    const barDurationMs = this._timing.beatDurationMs;
-    const barElapsed = timeMs - this._timingBarStartMs;
-    // Perfect center is at 50% of the bar duration
-    const perfectCenterMs = barDurationMs * 0.5;
-    const offsetMs = barElapsed - perfectCenterMs;
+  /** Spacebar pressed during playing — resolve grade based on ball position. */
+  private _resolveSpacebar(timeMs: number): void {
+    const barDurationMs = this._getBarDurationMs();
+    const barElapsed = timeMs - this._playingStartMs;
+    const offsetMs = TimingBar.getOffsetFromPerfect(barElapsed, barDurationMs);
 
     const config = this._activeRound?.config ?? this._runner.currentConfig;
     const grade = TimingBar.calculateGrade(offsetMs, config);
@@ -209,7 +191,6 @@ export class GameEngine {
     this._phase = 'judgment';
     this._phaseStartBeat = this._timing.getCurrentBeat(timeMs);
 
-    // If miss and missSkipsNext, mark next round to skip
     if (grade === 'miss' && (this._activeRound?.config.missSkipsNext ?? true)) {
       this._runner.skipNext();
     }
@@ -219,9 +200,15 @@ export class GameEngine {
     this._loadNextRound(beat, currentTimeMs);
   }
 
+  /** Total bar duration in ms = beatsToInput * beatDuration. */
+  private _getBarDurationMs(): number {
+    const beatsToInput = this._activeRound?.config.beatsToInput ?? 4;
+    return beatsToInput * this._timing.beatDurationMs;
+  }
+
   private _getTimingBarProgress(currentTimeMs: number): number {
-    if (this._phase !== 'timing_bar') return 0;
-    const barDurationMs = this._timing.beatDurationMs;
-    return TimingBar.calculateProgress(currentTimeMs - this._timingBarStartMs, barDurationMs);
+    if (this._phase !== 'playing') return 0;
+    const barDurationMs = this._getBarDurationMs();
+    return TimingBar.calculateProgress(currentTimeMs - this._playingStartMs, barDurationMs);
   }
 }

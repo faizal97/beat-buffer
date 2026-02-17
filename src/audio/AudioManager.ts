@@ -154,4 +154,46 @@ export class AudioManager {
 
   /** Play level up sound. No-op if SFX not loaded. */
   playLevelUp(): void { this.playSfx('level-up'); }
+
+  // ── Music ──────────────────────────────────────
+
+  private _musicBuffer: AudioBuffer | null = null;
+  private _musicSource: AudioBufferSourceNode | null = null;
+
+  /** Whether a music track is loaded and ready to play. */
+  get isMusicLoaded(): boolean {
+    return this._musicBuffer !== null;
+  }
+
+  /** Load a music track from a URL/path. */
+  async loadMusic(url: string): Promise<void> {
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`Music load failed: ${url} (${response.status})`);
+    }
+    const data = await response.arrayBuffer();
+    this._musicBuffer = await this.context.decodeAudioData(data);
+  }
+
+  /**
+   * Start music playback.
+   * @param offsetSec — Seconds into the track to start from (default 0).
+   */
+  playMusic(offsetSec: number = 0): void {
+    if (!this._musicBuffer) return;
+    this.stopMusic();
+    const source = this.context.createBufferSource();
+    source.buffer = this._musicBuffer;
+    source.connect(this.context.destination);
+    source.start(this.context.currentTime, offsetSec);
+    this._musicSource = source;
+  }
+
+  /** Stop music playback. */
+  stopMusic(): void {
+    if (this._musicSource) {
+      try { this._musicSource.stop(); } catch { /* already stopped */ }
+      this._musicSource = null;
+    }
+  }
 }

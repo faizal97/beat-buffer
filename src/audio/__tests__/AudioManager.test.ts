@@ -158,4 +158,77 @@ describe('AudioManager SFX', () => {
       expect(mock.ctx.createOscillator).toHaveBeenCalled();
     });
   });
+
+  describe('Music', () => {
+    it('loads music from a URL', async () => {
+      const fakeFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(1000)),
+      });
+      vi.stubGlobal('fetch', fakeFetch);
+
+      await audio.loadMusic('/music/song.mp3');
+
+      expect(fakeFetch).toHaveBeenCalledWith('/music/song.mp3');
+      expect(mock.ctx.decodeAudioData).toHaveBeenCalled();
+      expect(audio.isMusicLoaded).toBe(true);
+
+      vi.unstubAllGlobals();
+    });
+
+    it('reports not loaded when no music loaded', () => {
+      expect(audio.isMusicLoaded).toBe(false);
+    });
+
+    it('plays music through buffer source', async () => {
+      const fakeFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(1000)),
+      });
+      vi.stubGlobal('fetch', fakeFetch);
+      await audio.loadMusic('/music/song.mp3');
+
+      audio.playMusic();
+
+      expect(mock.ctx.createBufferSource).toHaveBeenCalled();
+      expect(mock.mockSourceNode.connect).toHaveBeenCalledWith(mock.ctx.destination);
+      expect(mock.mockSourceNode.start).toHaveBeenCalled();
+
+      vi.unstubAllGlobals();
+    });
+
+    it('stops music when stopMusic is called', async () => {
+      const fakeFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(1000)),
+      });
+      vi.stubGlobal('fetch', fakeFetch);
+      await audio.loadMusic('/music/song.mp3');
+      audio.playMusic();
+      audio.stopMusic();
+
+      expect(mock.mockSourceNode.stop).toHaveBeenCalled();
+
+      vi.unstubAllGlobals();
+    });
+
+    it('does not throw if stopMusic called when not playing', () => {
+      expect(() => audio.stopMusic()).not.toThrow();
+    });
+
+    it('starts music with a time offset', async () => {
+      const fakeFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(1000)),
+      });
+      vi.stubGlobal('fetch', fakeFetch);
+      await audio.loadMusic('/music/song.mp3');
+
+      audio.playMusic(0);
+
+      expect(mock.mockSourceNode.start).toHaveBeenCalledWith(mock.ctx.currentTime, 0);
+
+      vi.unstubAllGlobals();
+    });
+  });
 });

@@ -1,5 +1,8 @@
 import type { GameConfig, Grade } from '../types/beatmap';
 
+/** Perfect zone is at 85% of the bar (right side), matching AyoDance. */
+export const PERFECT_ZONE_POSITION = 0.85;
+
 export class TimingBar {
   /**
    * Given the timing offset (ms from perfect center), return the grade.
@@ -12,6 +15,16 @@ export class TimingBar {
     if (abs <= config.coolWindowMs) return 'cool';
     if (abs <= config.badWindowMs) return 'bad';
     return 'miss';
+  }
+
+  /** Get the ms timestamp within the bar where the perfect center is. */
+  static getPerfectCenterMs(barDurationMs: number): number {
+    return barDurationMs * PERFECT_ZONE_POSITION;
+  }
+
+  /** Get the offset in ms from the perfect center. Negative = early, positive = late. */
+  static getOffsetFromPerfect(elapsedMs: number, barDurationMs: number): number {
+    return elapsedMs - TimingBar.getPerfectCenterMs(barDurationMs);
   }
 
   /** Ball position as 0-1, clamped. */

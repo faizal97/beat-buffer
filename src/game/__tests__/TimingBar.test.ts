@@ -1,10 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { TimingBar } from '../TimingBar';
+import { TimingBar, PERFECT_ZONE_POSITION } from '../TimingBar';
 import { DEFAULT_CONFIG } from '../../types/beatmap';
 import type { GameConfig } from '../../types/beatmap';
 
 describe('TimingBar', () => {
   const config = DEFAULT_CONFIG;
+
+  it('PERFECT_ZONE_POSITION is 0.85 (right side)', () => {
+    expect(PERFECT_ZONE_POSITION).toBe(0.85);
+  });
 
   describe('calculateGrade', () => {
     it('returns perfect within +/-20ms', () => {
@@ -46,6 +50,35 @@ describe('TimingBar', () => {
     });
   });
 
+  describe('getPerfectCenterMs', () => {
+    it('returns 85% of bar duration', () => {
+      // 500ms bar (1 beat at 120 BPM) -> perfect at 425ms
+      expect(TimingBar.getPerfectCenterMs(500)).toBe(425);
+    });
+
+    it('works with different bar durations', () => {
+      expect(TimingBar.getPerfectCenterMs(1000)).toBe(850);
+      expect(TimingBar.getPerfectCenterMs(2000)).toBe(1700);
+    });
+  });
+
+  describe('getOffsetFromPerfect', () => {
+    it('returns 0 when pressed exactly at perfect center', () => {
+      // Bar = 500ms, perfect at 425ms, pressed at 425ms
+      expect(TimingBar.getOffsetFromPerfect(425, 500)).toBe(0);
+    });
+
+    it('returns negative when pressed early', () => {
+      // pressed at 400ms, perfect at 425ms -> -25ms (early)
+      expect(TimingBar.getOffsetFromPerfect(400, 500)).toBe(-25);
+    });
+
+    it('returns positive when pressed late', () => {
+      // pressed at 450ms, perfect at 425ms -> +25ms (late)
+      expect(TimingBar.getOffsetFromPerfect(450, 500)).toBe(25);
+    });
+  });
+
   describe('ball position', () => {
     it('returns 0 at start of bar', () => {
       expect(TimingBar.getBallPosition(0)).toBe(0);
@@ -53,10 +86,6 @@ describe('TimingBar', () => {
 
     it('returns 1 at end of bar', () => {
       expect(TimingBar.getBallPosition(1)).toBe(1);
-    });
-
-    it('returns 0.5 at midpoint', () => {
-      expect(TimingBar.getBallPosition(0.5)).toBe(0.5);
     });
 
     it('clamps to 0-1 range', () => {

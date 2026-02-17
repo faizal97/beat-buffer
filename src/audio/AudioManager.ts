@@ -3,7 +3,7 @@ import { SFX_FILES, type SfxName } from './sfx';
 
 export class AudioManager {
   private _ctx: AudioContext | null = null;
-  private _sfxBuffers: Map<string, AudioBuffer> = new Map();
+  private _sfxBuffers: Map<SfxName, AudioBuffer> = new Map();
 
   get context(): AudioContext {
     if (!this._ctx) {
@@ -74,7 +74,8 @@ export class AudioManager {
     osc.stop(t + 0.15);
   }
 
-  /** Decode an ArrayBuffer and store it as a named SFX. */
+  /** Decode an ArrayBuffer and store it as a named SFX.
+   *  Note: decodeAudioData() detaches (consumes) the ArrayBuffer — it cannot be reused after this call. */
   async loadSfx(name: SfxName, data: ArrayBuffer): Promise<void> {
     const buffer = await this.context.decodeAudioData(data);
     this._sfxBuffers.set(name, buffer);
@@ -165,8 +166,9 @@ export class AudioManager {
     return this._musicBuffer !== null;
   }
 
-  /** Load a music track from a URL/path. */
+  /** Load a music track from a URL/path. Stops any currently playing music first. */
   async loadMusic(url: string): Promise<void> {
+    this.stopMusic();
     const response = await fetch(url);
     if (!response.ok) {
       throw new Error(`Music load failed: ${url} (${response.status})`);
@@ -185,6 +187,7 @@ export class AudioManager {
     const source = this.context.createBufferSource();
     source.buffer = this._musicBuffer;
     source.connect(this.context.destination);
+    source.onended = () => { this._musicSource = null; };
     source.start(this.context.currentTime, offsetSec);
     this._musicSource = source;
   }

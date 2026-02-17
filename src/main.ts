@@ -3,6 +3,7 @@ import { Renderer } from './rendering/Renderer';
 import { AudioManager } from './audio/AudioManager';
 import { InputManager } from './game/InputManager';
 import { TEST_BEATMAP } from './data/testBeatmap';
+import type { GamePhase } from './game/GameState';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
@@ -15,12 +16,14 @@ let engine = new GameEngine(TEST_BEATMAP);
 let started = false;
 let lastTimestamp = 0;
 let prevCombo = 0;
-let prevPhase = '';
+let prevPhase: GamePhase = 'countdown';
 let prevLevel = 0;
 
 async function startGame(): Promise<void> {
   await audio.resume();
-  await audio.loadAllSfx();
+  if (!audio.hasSfx('arrow-blip')) {
+    await audio.loadAllSfx();
+  }
 
   // Load music if beatmap specifies an audio source
   const beatmap = TEST_BEATMAP;

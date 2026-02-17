@@ -39,11 +39,11 @@ export class GameEngine {
     this._started = true;
   }
 
-  onKeyDown(direction: Direction, _timeMs: number): void {
+  onKeyDown(direction: Direction, timeMs: number): void {
     if (this._phase !== 'awaiting_input') return;
     this._input.processArrow(direction);
     if (this._input.isComplete) {
-      this._enterTimingBar(_timeMs);
+      this._enterTimingBar(timeMs);
     }
   }
 
@@ -89,7 +89,7 @@ export class GameEngine {
         case 'countdown':
           this._countdownValue = Math.max(0, Math.ceil(COUNTDOWN_BEATS - elapsed));
           if (elapsed >= COUNTDOWN_BEATS) {
-            this._loadNextRound(this._phaseStartBeat + COUNTDOWN_BEATS);
+            this._loadNextRound(this._phaseStartBeat + COUNTDOWN_BEATS, currentTimeMs);
             transitioned = true;
           }
           break;
@@ -123,20 +123,20 @@ export class GameEngine {
 
         case 'judgment':
           if (elapsed >= JUDGMENT_BEATS) {
-            this._advanceAfterJudgment(this._phaseStartBeat + JUDGMENT_BEATS);
+            this._advanceAfterJudgment(this._phaseStartBeat + JUDGMENT_BEATS, currentTimeMs);
             transitioned = true;
           }
           break;
 
         case 'skipped':
           if (elapsed >= 1) {
-            this._loadNextRound(this._phaseStartBeat + 1);
+            this._loadNextRound(this._phaseStartBeat + 1, currentTimeMs);
             transitioned = true;
           }
           break;
 
         case 'next_round':
-          this._loadNextRound(beat);
+          this._loadNextRound(beat, currentTimeMs);
           transitioned = true;
           break;
 
@@ -146,14 +146,21 @@ export class GameEngine {
     }
   }
 
-  private _loadNextRound(beat: number): void {
+  private _loadNextRound(beat: number, currentTimeMs: number): void {
     const round = this._runner.nextRound();
     if (!round) {
       this._phase = 'game_over';
       return;
     }
 
-    const config = getEffectiveConfig(this._runner.currentConfig, round);
+    const runnerConfig = this._runner.currentConfig;
+    const config = getEffectiveConfig(runnerConfig, round);
+
+    // Sync BPM if beatmap changed it via ConfigChangeEvent
+    if (runnerConfig.bpm !== this._timing.bpm) {
+      this._timing.setBpm(runnerConfig.bpm, currentTimeMs);
+    }
+
     this._activeRound = { event: round, config, startBeat: beat };
     this._input.setPattern(round.arrows);
     this._judgment = null;
@@ -208,8 +215,8 @@ export class GameEngine {
     }
   }
 
-  private _advanceAfterJudgment(beat: number): void {
-    this._loadNextRound(beat);
+  private _advanceAfterJudgment(beat: number, currentTimeMs: number): void {
+    this._loadNextRound(beat, currentTimeMs);
   }
 
   private _getTimingBarProgress(currentTimeMs: number): number {

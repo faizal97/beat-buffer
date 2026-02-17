@@ -16,8 +16,8 @@ let started = false;
 let lastTimestamp = 0;
 
 // Start on first user interaction (required for AudioContext)
-function startGame(): void {
-  audio.resume();
+async function startGame(): Promise<void> {
+  await audio.resume();
   engine = new GameEngine(TEST_BEATMAP);
   engine.start(audio.currentTimeMs);
   started = true;
@@ -25,6 +25,8 @@ function startGame(): void {
 
 // Input handling
 document.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+
   if (!started) {
     startGame();
     return;
@@ -43,8 +45,15 @@ document.addEventListener('keydown', (e) => {
   const dir = InputManager.keyToDirection(e.code);
   if (dir) {
     e.preventDefault();
-    engine.onKeyDown(dir, timeMs);
-    audio.playArrowBlip();
+    if (snap.phase === 'awaiting_input') {
+      const prevIndex = snap.arrowStates.filter(a => a.state === 'correct').length;
+      engine.onKeyDown(dir, timeMs);
+      const postSnap = engine.getSnapshot(timeMs);
+      const newIndex = postSnap.arrowStates.filter(a => a.state === 'correct').length;
+      if (newIndex > prevIndex) {
+        audio.playArrowBlip();
+      }
+    }
     return;
   }
 

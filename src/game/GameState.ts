@@ -3,8 +3,7 @@ import type { Direction, Grade, GameConfig, RoundEvent } from '../types/beatmap'
 export type GamePhase =
   | 'countdown'
   | 'showing_pattern'
-  | 'awaiting_input'
-  | 'timing_bar'
+  | 'playing'           // was: awaiting_input + timing_bar
   | 'judgment'
   | 'next_round'
   | 'skipped'
